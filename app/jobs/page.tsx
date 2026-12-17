@@ -21,7 +21,6 @@ import {
   SlidersHorizontal,
   X,
   RotateCcw,
-  Sparkles,
   Share2,
   LayoutGrid,
   Columns2,
@@ -210,9 +209,9 @@ function JobsContent() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
       {/* Search Header Bar */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)] space-y-3.5">
+      <div className="bg-white p-4 rounded-xl border border-slate-200/90 shadow-[0_1px_6px_rgba(15,23,42,0.04)] space-y-3.5">
         <div className="flex flex-col sm:flex-row items-center gap-3">
-          <div className="relative flex-1 w-full bg-slate-50/80 hover:bg-slate-50 border border-slate-200/80 rounded-xl transition-colors focus-within:bg-white focus-within:border-[#0a66c2] focus-within:ring-2 focus-within:ring-blue-100">
+          <div className="relative flex-1 w-full bg-slate-50/80 hover:bg-slate-50 border border-slate-200/80 rounded-lg transition-colors focus-within:bg-white focus-within:border-[#2563eb]">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -235,16 +234,16 @@ function JobsContent() {
             {/* Filter Toggle */}
             <button
               onClick={() => setIsFilterDrawerOpen(!isFilterDrawerOpen)}
-              className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-semibold transition-all ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg border text-xs font-semibold transition-all ${
                 isFilterDrawerOpen || activeFilterCount > 0
-                  ? 'border-[#0a66c2] bg-blue-50/80 text-[#0a66c2] shadow-2xs font-bold'
+                  ? 'border-[#2563eb] bg-blue-50/80 text-[#2563eb] font-bold'
                   : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300'
               }`}
             >
               <Filter className="w-3.5 h-3.5" />
               <span>Filters</span>
               {activeFilterCount > 0 && (
-                <span className="w-4 h-4 rounded-full bg-[#0a66c2] text-white text-[10px] font-bold flex items-center justify-center">
+                <span className="w-4 h-4 rounded bg-[#2563eb] text-white text-[10px] font-bold flex items-center justify-center">
                   {activeFilterCount}
                 </span>
               )}
@@ -253,19 +252,19 @@ function JobsContent() {
             {/* Set Alert Button */}
             <button
               onClick={() => setIsJobAlertModalOpen(true)}
-              className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 text-xs font-semibold transition-all shadow-2xs"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 text-xs font-semibold transition-all"
               title="Set custom job alert digest"
             >
-              <Bell className="w-3.5 h-3.5 text-[#0a66c2]" />
+              <Bell className="w-3.5 h-3.5 text-[#2563eb]" />
               <span className="hidden sm:inline">Set Alert</span>
             </button>
 
             {/* View Mode Toggle (Split-View vs List-View) */}
-            <div className="hidden lg:flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/80 text-xs">
+            <div className="hidden lg:flex items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200/80 text-xs">
               <button
                 onClick={() => setViewMode('split')}
                 title="Split View"
-                className={`p-1.5 rounded-lg transition-all flex items-center gap-1.5 ${
+                className={`p-1.5 rounded-md transition-all flex items-center gap-1.5 ${
                   viewMode === 'split'
                     ? 'bg-white text-slate-900 shadow-2xs font-bold'
                     : 'text-slate-500 hover:text-slate-800'
@@ -290,56 +289,56 @@ function JobsContent() {
 
             <button
               onClick={() => openPostModal()}
-              className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-white bg-[#0a66c2] hover:bg-[#084e96] transition-colors shadow-2xs shrink-0"
+              className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-white bg-zinc-900 hover:bg-zinc-800 transition-colors shrink-0"
             >
               <PlusCircle className="w-3.5 h-3.5" />
-              <span>+ Post an Opportunity</span>
+              <span>Post an opportunity</span>
             </button>
           </div>
         </div>
 
-        {/* Quick Filter Pills Row */}
+        {/* Quick Filter Row */}
         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 text-xs">
           <span className="text-slate-400 font-medium text-[11px] uppercase tracking-wider">Quick:</span>
           <button
             onClick={() => setSelectedLocation(selectedLocation === 'Remote' ? 'all' : 'Remote')}
-            className={`px-3 py-1 rounded-full border text-xs font-medium transition-all ${
+            className={`px-2.5 py-1 rounded-md border text-xs font-medium transition-colors ${
               selectedLocation === 'Remote'
-                ? 'bg-blue-50 border-[#0a66c2] text-[#0a66c2] font-bold shadow-2xs'
+                ? 'bg-blue-50 border-[#2563eb] text-[#2563eb] font-semibold'
                 : 'bg-slate-50/80 border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
-            ⚡ Remote Only
+            Remote Only
           </button>
           <button
             onClick={() => setSelectedType(selectedType === 'Full-Time' ? 'all' : 'Full-Time')}
-            className={`px-3 py-1 rounded-full border text-xs font-medium transition-all ${
+            className={`px-2.5 py-1 rounded-md border text-xs font-medium transition-colors ${
               selectedType === 'Full-Time'
-                ? 'bg-blue-50 border-[#0a66c2] text-[#0a66c2] font-bold shadow-2xs'
+                ? 'bg-blue-50 border-[#2563eb] text-[#2563eb] font-semibold'
                 : 'bg-slate-50/80 border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
-            💼 Full-Time
+            Full-Time
           </button>
           <button
             onClick={() => setMinSalary(minSalary >= 160000 ? 100000 : 160000)}
-            className={`px-3 py-1 rounded-full border text-xs font-medium transition-all ${
+            className={`px-2.5 py-1 rounded-md border text-xs font-medium transition-colors ${
               minSalary >= 160000
-                ? 'bg-blue-50 border-[#0a66c2] text-[#0a66c2] font-bold shadow-2xs'
+                ? 'bg-blue-50 border-[#2563eb] text-[#2563eb] font-semibold'
                 : 'bg-slate-50/80 border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
-            💰 $160k+ Salary
+            $160k+ Salary
           </button>
           <button
             onClick={() => setSelectedExp(selectedExp === 'Senior' ? 'all' : 'Senior')}
-            className={`px-3 py-1 rounded-full border text-xs font-medium transition-all ${
+            className={`px-2.5 py-1 rounded-md border text-xs font-medium transition-colors ${
               selectedExp === 'Senior'
-                ? 'bg-blue-50 border-[#0a66c2] text-[#0a66c2] font-bold shadow-2xs'
+                ? 'bg-blue-50 border-[#2563eb] text-[#2563eb] font-semibold'
                 : 'bg-slate-50/80 border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
-            🎯 Senior Level
+            Senior Level
           </button>
 
           {activeFilterCount > 0 && (
@@ -425,8 +424,8 @@ function JobsContent() {
         <span>
           Showing <strong className="text-slate-800">{filteredJobs.length}</strong> verified positions
         </span>
-        <span className="text-emerald-700 font-semibold flex items-center gap-1">
-          <Sparkles className="w-3 h-3" /> Updated daily
+        <span className="text-emerald-700 font-semibold">
+          Updated daily
         </span>
       </div>
 
@@ -462,10 +461,10 @@ function JobsContent() {
                     setActiveJobId(job.id);
                     setIsMobileDetailOpen(true);
                   }}
-                  className={`job-card-item p-4 rounded-2xl border cursor-pointer transition-all duration-200 ${
+                  className={`job-card-item p-4 rounded-xl border cursor-pointer transition-all duration-150 ${
                     isSelected
-                      ? 'bg-blue-50/50 border-[#0a66c2] shadow-[0_4px_16px_-4px_rgba(10,102,194,0.12)] border-l-[4px] border-l-[#0a66c2]'
-                      : 'bg-white border-slate-200/90 hover:border-slate-300 hover:shadow-xs hover:-translate-y-0.5'
+                      ? 'bg-blue-50/50 border-[#2563eb] border-l-[3px] border-l-[#2563eb]'
+                      : 'bg-white border-slate-200/90 hover:border-slate-300'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
@@ -473,7 +472,7 @@ function JobsContent() {
                       <img
                         src={job.companyLogo}
                         alt={job.company}
-                        className="w-11 h-11 rounded-xl object-cover border border-slate-200/80 shadow-2xs shrink-0"
+                        className="w-10 h-10 rounded-lg object-cover border border-slate-200/80 shrink-0"
                       />
                       <div className="min-w-0">
                         <h4 className="text-sm font-bold text-slate-900 hover:text-[#0a66c2] truncate leading-snug">
@@ -524,14 +523,14 @@ function JobsContent() {
           {/* Right Column (7 Cols): Sticky Detailed Master Pane */}
           <div className="hidden lg:block lg:col-span-7 sticky top-20">
             {activeJob ? (
-              <div ref={detailPaneRef} className="bg-white rounded-2xl border border-slate-200/90 shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)] p-6 space-y-6 max-h-[820px] overflow-y-auto">
+              <div ref={detailPaneRef} className="bg-white rounded-xl border border-slate-200/90 shadow-[0_2px_12px_rgba(15,23,42,0.04)] p-6 space-y-6 max-h-[820px] overflow-y-auto">
                 {/* Header Action Row */}
                 <div className="flex items-start justify-between gap-4 pb-5 border-b border-slate-100">
                   <div className="flex items-start gap-4">
                     <img
                       src={activeJob.companyLogo}
                       alt={activeJob.company}
-                      className="w-16 h-16 rounded-2xl object-cover border border-slate-200/80 shadow-2xs shrink-0"
+                      className="w-14 h-14 rounded-lg object-cover border border-slate-200/80 shrink-0"
                     />
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
@@ -579,9 +578,9 @@ function JobsContent() {
 
                 {/* Quick Action Button & Key Specs Summary */}
                 {activeApplied ? (
-                  <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-4 bg-emerald-50/80 rounded-2xl border border-emerald-200/80">
+                  <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-4 bg-emerald-50/80 rounded-xl border border-emerald-200/80">
                     <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-700 shrink-0">
+                      <div className="w-9 h-9 rounded-lg bg-emerald-100 flex items-center justify-center text-emerald-700 shrink-0">
                         <CheckCircle2 className="w-5 h-5 text-emerald-600" />
                       </div>
                       <div>
@@ -594,24 +593,24 @@ function JobsContent() {
                     <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
                       <button
                         onClick={() => openApplyModal(activeJob)}
-                        className="px-3.5 py-2 rounded-xl text-xs font-semibold text-emerald-800 bg-white border border-emerald-300 hover:bg-emerald-100 transition-colors shadow-2xs"
+                        className="px-3.5 py-2 rounded-lg text-xs font-semibold text-emerald-800 bg-white border border-emerald-300 hover:bg-emerald-100 transition-colors"
                       >
                         Update
                       </button>
                       <Link
                         href="/dashboard"
-                        className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors shadow-2xs"
+                        className="px-4 py-2 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors"
                       >
                         Track in Dashboard →
                       </Link>
                     </div>
                   </div>
                 ) : (
-                  <div className="p-4 bg-slate-50/80 rounded-2xl border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="p-4 bg-slate-50/80 rounded-xl border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="grid grid-cols-3 gap-3 divide-x divide-slate-200/80 flex-1">
                       <div className="pr-2">
                         <span className="text-[11px] font-medium text-slate-500 block">Compensation</span>
-                        <p className="text-sm font-bold text-slate-900 mt-0.5">
+                        <p className="text-sm font-bold text-slate-900 mt-0.5 tabular-nums">
                           {formatSalary(activeJob.salaryMin)} - {formatSalary(activeJob.salaryMax)}
                         </p>
                       </div>
@@ -626,7 +625,7 @@ function JobsContent() {
                     </div>
                     <button
                       onClick={() => openApplyModal(activeJob)}
-                      className="px-6 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-white bg-[#0a66c2] hover:bg-[#084e96] transition-all duration-150 shadow-2xs hover:shadow-xs hover:-translate-y-0.5 shrink-0 flex items-center justify-center gap-1.5"
+                      className="px-5 py-2 rounded-lg font-bold text-xs sm:text-sm text-white bg-[#2563eb] hover:bg-[#1d4ed8] transition-colors shrink-0 flex items-center justify-center gap-1.5"
                     >
                       <span>Easy Apply</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -634,22 +633,16 @@ function JobsContent() {
                   </div>
                 )}
 
-                {/* Candidate Skill Match Widget (LinkedIn Style) */}
-                <div className="p-4 rounded-2xl bg-blue-50/40 border border-blue-100 space-y-2.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-slate-900 flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-[#0a66c2]" />
-                      Skills Matching Your Profile:
-                    </span>
-                    <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full">
-                      100% Match
-                    </span>
-                  </div>
+                {/* Required Stack */}
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+                  <span className="text-xs font-bold text-slate-900 block">
+                    Required Skills &amp; Stack
+                  </span>
                   <div className="flex flex-wrap gap-1.5">
                     {activeJob.tags.map((tag) => (
                       <span
                         key={tag}
-                        className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-white text-slate-800 border border-blue-100 shadow-2xs flex items-center gap-1.5"
+                        className="text-xs font-medium px-2.5 py-1 rounded-md bg-white text-slate-800 border border-slate-200/80 flex items-center gap-1.5"
                       >
                         <Check className="w-3 h-3 text-emerald-600" />
                         {tag}
@@ -741,14 +734,14 @@ function JobsContent() {
                 setActiveJobId(job.id);
                 openApplyModal(job);
               }}
-              className="job-card-item p-5 bg-white border border-slate-200/90 hover:border-[#0a66c2]/80 rounded-2xl cursor-pointer transition-all duration-200 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)] hover:shadow-[0_8px_24px_-6px_rgba(15,23,42,0.08)] hover:-translate-y-0.5 space-y-3.5"
+              className="job-card-item p-5 bg-white border border-slate-200/90 hover:border-[#2563eb] rounded-xl cursor-pointer transition-colors space-y-3.5"
             >
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-start gap-4">
                   <img
                     src={job.companyLogo}
                     alt={job.company}
-                    className="w-12 h-12 rounded-xl object-cover border border-slate-200/80 shadow-2xs shrink-0"
+                    className="w-11 h-11 rounded-lg object-cover border border-slate-200/80 shrink-0"
                   />
                   <div>
                     <h3 className="text-base font-bold text-slate-900 hover:text-[#0a66c2] transition-colors tracking-tight">

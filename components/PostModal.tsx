@@ -215,50 +215,47 @@ export const PostModal: React.FC = () => {
       className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-150"
     >
       <div
-        className="relative w-full max-w-2xl rounded-2xl bg-white border border-slate-200/90 shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col"
+        className="relative w-full max-w-2xl rounded-xl bg-white border border-slate-200/90 shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header with Clear Post an Opportunity Title and Type Selector */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between px-6 py-5 border-b border-slate-100 bg-white gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-[#0a66c2]" />
-              <h2 className="text-lg font-black text-slate-900 tracking-tight">
-                Post an Opportunity
-              </h2>
-            </div>
-            <p className="text-xs text-slate-500">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between px-6 py-4 border-b border-zinc-200 bg-white gap-4">
+          <div className="space-y-0.5">
+            <h2 className="text-base font-semibold text-zinc-900 tracking-tight">
+              Post an opportunity
+            </h2>
+            <p className="text-xs text-zinc-500">
               {postType === 'gig'
-                ? 'Offer fixed-price turnkey services with milestone escrow buyer protection.'
-                : 'Publish a job opening and receive verified applicant profiles into your ATS pipeline.'}
+                ? 'List a fixed-price service package with milestone escrow.'
+                : 'Publish a role and manage applicants in your dashboard.'}
             </p>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
             {/* Type Switcher */}
-            <div className="inline-flex p-1 bg-slate-100 rounded-xl border border-slate-200 text-xs font-semibold">
+            <div className="inline-flex p-0.5 bg-zinc-100 rounded-lg border border-zinc-200 text-xs font-medium">
               <button
                 type="button"
                 onClick={() => setPostType('gig')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-colors ${
                   postType === 'gig'
-                    ? 'bg-white text-purple-700 shadow-2xs font-bold'
-                    : 'text-slate-500 hover:text-slate-900'
+                    ? 'bg-white text-zinc-900 shadow-2xs font-semibold'
+                    : 'text-zinc-500 hover:text-zinc-900'
                 }`}
               >
-                <Layers className="w-3.5 h-3.5 text-purple-600" />
+                <Layers className="w-3.5 h-3.5 text-zinc-600" />
                 <span>Freelance Gig</span>
               </button>
               <button
                 type="button"
                 onClick={() => setPostType('job')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-colors ${
                   postType === 'job'
-                    ? 'bg-white text-[#0a66c2] shadow-2xs font-bold'
-                    : 'text-slate-500 hover:text-slate-900'
+                    ? 'bg-white text-zinc-900 shadow-2xs font-semibold'
+                    : 'text-zinc-500 hover:text-zinc-900'
                 }`}
               >
-                <Briefcase className="w-3.5 h-3.5 text-[#0a66c2]" />
+                <Briefcase className="w-3.5 h-3.5 text-zinc-600" />
                 <span>Career Job</span>
               </button>
             </div>
@@ -266,10 +263,10 @@ export const PostModal: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsPostModalOpen(false)}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+              className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 transition-colors"
               title="Close modal"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>

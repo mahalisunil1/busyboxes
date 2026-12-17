@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import {
   Store,
-  PlusCircle,
+  Plus,
   MessageSquare,
   LayoutDashboard,
   Bookmark,
@@ -36,7 +36,7 @@ export const MobileBottomNav: React.FC = () => {
     {
       label: 'Post',
       action: () => openPostModal(),
-      icon: PlusCircle,
+      icon: Plus,
       isAction: true,
     },
     {
@@ -56,7 +56,7 @@ export const MobileBottomNav: React.FC = () => {
   ];
 
   return (
-    <div className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-lg pb-safe">
+    <div className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-sm border-t border-zinc-200 pb-safe">
       <div className="flex items-center justify-around h-14 px-2">
         {navItems.map((item, idx) => {
           const Icon = item.icon;
@@ -66,13 +66,13 @@ export const MobileBottomNav: React.FC = () => {
               <button
                 key={idx}
                 onClick={item.action}
-                className="flex flex-col items-center justify-center text-slate-600 hover:text-[#0a66c2] transition-colors"
-                title="Post an Opportunity"
+                className="flex flex-col items-center justify-center text-zinc-600 hover:text-zinc-900 transition-colors"
+                title="Post an opportunity"
               >
-                <div className="p-1 rounded-full bg-[#0a66c2] text-white shadow-xs">
-                  <Icon className="w-5 h-5" />
+                <div className="p-1.5 rounded-lg bg-zinc-900 text-white">
+                  <Icon className="w-4 h-4" />
                 </div>
-                <span className="text-[10px] font-bold text-slate-700 mt-0.5">Post</span>
+                <span className="text-[10px] font-medium text-zinc-700 mt-0.5">Post</span>
               </button>
             );
           }
@@ -82,16 +82,16 @@ export const MobileBottomNav: React.FC = () => {
               key={idx}
               href={item.href!}
               className={`flex flex-col items-center justify-center flex-1 py-1 transition-colors relative ${
-                item.isActive ? 'text-[#0a66c2] font-bold' : 'text-slate-500 hover:text-slate-800'
+                item.isActive ? 'text-zinc-900 font-semibold' : 'text-zinc-500 hover:text-zinc-800'
               }`}
             >
               <div className="relative">
-                <Icon className="w-5 h-5" />
+                <Icon className="w-4 h-4" />
                 {item.badge && (
-                  <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-rose-500" />
+                  <span className="absolute -top-0.5 -right-1 w-1.5 h-1.5 rounded-full bg-rose-600" />
                 )}
               </div>
-              <span className="text-[10px] tracking-tight">{item.label}</span>
+              <span className="text-[10px] mt-0.5">{item.label}</span>
             </Link>
           );
         })}

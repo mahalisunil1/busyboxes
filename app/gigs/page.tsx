@@ -97,9 +97,9 @@ function GigsContent() {
 
         <button
           onClick={() => openPostModal()}
-          className="px-4 py-2.5 rounded-xl font-bold text-xs text-white bg-[#0a66c2] hover:bg-[#084e96] transition-colors shadow-2xs flex items-center gap-1.5"
+          className="px-3.5 py-2 rounded-lg font-medium text-xs text-white bg-zinc-900 hover:bg-zinc-800 transition-colors flex items-center gap-1.5"
         >
-          <span>+ Post an Opportunity</span>
+          <span>Post an opportunity</span>
         </button>
       </div>
 

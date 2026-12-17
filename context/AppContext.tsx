@@ -21,6 +21,7 @@ import {
   INITIAL_APPLICATIONS,
   DEMO_PERSONAS,
 } from '@/data/mockData';
+import { signOutFirebaseClient } from '@/lib/firebase/client';
 
 interface ToastInfo {
   message: string;
@@ -116,7 +117,7 @@ interface AppContextType {
   // Demo Accounts & Personas
   demoPersonas: DemoPersona[];
   activePersonaId: string;
-  loginAsPersona: (personaId: string) => void;
+  loginAsPersona: (personaId: string) => Promise<void>;
   isPersonaModalOpen: boolean;
   setIsPersonaModalOpen: (open: boolean) => void;
 
@@ -232,9 +233,71 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }, 4000);
   };
 
-  // Sync from localStorage once on client
+  // Sync from server session (/api/auth/me) or localStorage fallback on client
   useEffect(() => {
-    const timer = setTimeout(() => {
+    let cancelled = false;
+    const hydrate = async () => {
+      try {
+        const res = await fetch('/api/auth/me', { cache: 'no-store' });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            authenticated?: boolean;
+            user?: {
+              name: string;
+              email: string;
+              avatarUrl: string | null;
+              isDemo: boolean;
+              demoPersonaKey: string | null;
+            } | null;
+            profile?: {
+              phone: string;
+              title: string;
+              location: string;
+              bio: string;
+              yearsExperience: number;
+              skills: string[];
+              portfolioUrl: string;
+              githubUrl: string;
+              resumeFileName: string;
+              resumeFileSize: string;
+              profileCompleteness: number;
+            } | null;
+            companyMemberships?: Array<{ companyId: string }>;
+          };
+
+          if (!cancelled && data.authenticated && data.user) {
+            setIsAuthenticated(true);
+            if (data.user.demoPersonaKey) {
+              setActivePersonaId(data.user.demoPersonaKey);
+            }
+            if (data.companyMemberships && data.companyMemberships.length > 0) {
+              setRole('employer');
+            }
+            setCurrentUser({
+              name: data.user.name,
+              email: data.user.email,
+              phone: data.profile?.phone || '',
+              title: data.profile?.title || 'BusyBoxes Member',
+              avatar:
+                data.user.avatarUrl ||
+                'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=120&auto=format&fit=crop&q=80',
+              location: data.profile?.location || 'Remote',
+              bio: data.profile?.bio || '',
+              yearsExperience: data.profile?.yearsExperience ?? 0,
+              skills: data.profile?.skills || [],
+              portfolioUrl: data.profile?.portfolioUrl || '',
+              githubUrl: data.profile?.githubUrl || '',
+              resumeFileName: data.profile?.resumeFileName || '',
+              resumeFileSize: data.profile?.resumeFileSize || '',
+              profileCompleteness: data.profile?.profileCompleteness ?? 70,
+            });
+          }
+        }
+      } catch {
+        // Fallback to localStorage preview state when server DB is not running
+      }
+
+      if (cancelled) return;
       setIsMounted(true);
       try {
         const storedRole = localStorage.getItem('busyboxes_role');
@@ -278,8 +341,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } catch {
         // localStorage may fail in restricted environments
       }
+    };
+
+    const timer = setTimeout(() => {
+      void hydrate();
     }, 0);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, []);
 
   // Save changes to localStorage
@@ -297,8 +367,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [role, activePersonaId, savedGigIds, savedJobIds, orders, applications, isMounted]);
 
-  const loginAsPersona = (personaId: string) => {
+  const loginAsPersona = async (personaId: string) => {
     const persona = DEMO_PERSONAS.find((p) => p.id === personaId) || DEMO_PERSONAS[0];
+    try {
+      await fetch('/api/auth/demo-switch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ personaId: persona.id }),
+      });
+    } catch {
+      // Fallback to client preview when DB is offline
+    }
     setIsAuthenticated(true);
     setActivePersonaId(persona.id);
     setRole(persona.role);
@@ -336,6 +415,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const logout = () => {
+    void fetch('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
+    void signOutFirebaseClient().catch(() => undefined);
     setIsAuthenticated(false);
     setCurrentUser(null);
     showToast('Signed out of BusyBoxes.', 'info');

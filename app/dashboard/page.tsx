@@ -1,90 +1,61 @@
 'use client';
 
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
+import * as echarts from 'echarts';
+import type { EChartsOption, ECElementEvent } from 'echarts';
+import { EChart } from '@/components/EChart';
 import { useApp } from '@/context/AppContext';
-import gsap from 'gsap';
 import {
   Briefcase,
   Layers,
   DollarSign,
-  Clock,
-  CheckCircle2,
   FileText,
   User,
-  ShieldCheck,
-  PlusCircle,
+  Plus,
   MessageSquare,
   ChevronRight,
-  Sparkles,
   Search,
   Calendar,
-  ArrowRight,
   Download,
-  Bell,
   Trash2,
-  ExternalLink,
   Video,
-  Check,
-  Building,
-  TrendingUp,
-  Award,
+  X,
   SlidersHorizontal,
-  ChevronDown,
-  RefreshCw,
-  AlertCircle,
-  CheckCircle,
+  ArrowUpRight,
+  Bookmark,
+  Check,
 } from 'lucide-react';
 import { JobApplication, GigOrder } from '@/types';
 
-// GSAP-powered Counter Interpolation
-function AnimatedNumber({
-  value,
-  prefix = '',
-  suffix = '',
-  decimals = 0,
-}: {
-  value: number;
-  prefix?: string;
-  suffix?: string;
-  decimals?: number;
-}) {
-  const spanRef = useRef<HTMLSpanElement>(null);
-  const objRef = useRef({ val: 0 });
-
-  useEffect(() => {
-    const obj = objRef.current;
-    const tween = gsap.to(obj, {
-      val: value,
-      duration: 0.85,
-      ease: 'power3.out',
-      onUpdate: () => {
-        if (spanRef.current) {
-          spanRef.current.textContent = `${prefix}${obj.val.toLocaleString('en-US', {
-            minimumFractionDigits: decimals,
-            maximumFractionDigits: decimals,
-          })}${suffix}`;
-        }
-      },
-    });
-    return () => {
-      tween.kill();
-    };
-  }, [value, prefix, suffix, decimals]);
-
-  return (
-    <span ref={spanRef}>
-      {prefix}
-      {value.toLocaleString('en-US', {
-        minimumFractionDigits: decimals,
-        maximumFractionDigits: decimals,
-      })}
-      {suffix}
-    </span>
-  );
-}
-
 export type DashboardMode = 'applier' | 'recruiter' | 'gigs';
+
+const STATUS_PILL_STYLES: Record<JobApplication['status'], string> = {
+  'Under Review': 'bg-blue-50 text-[#2563eb]',
+  Shortlisted: 'bg-emerald-50 text-emerald-700',
+  'Interview Scheduled': 'bg-amber-50 text-amber-700',
+  'Offer Extended': 'bg-indigo-50 text-indigo-700',
+  Declined: 'bg-slate-100 text-slate-600',
+};
+
+const WEEKLY_ACTIVITY = [
+  { day: 'Mon', views: 14, actions: 2 },
+  { day: 'Tue', views: 22, actions: 4 },
+  { day: 'Wed', views: 18, actions: 3 },
+  { day: 'Thu', views: 31, actions: 5 },
+  { day: 'Fri', views: 27, actions: 4 },
+  { day: 'Sat', views: 12, actions: 1 },
+  { day: 'Sun', views: 19, actions: 3 },
+];
+
+const MONTHLY_REVENUE = [
+  { month: 'Jul', amount: 1850 },
+  { month: 'Aug', amount: 2400 },
+  { month: 'Sep', amount: 2150 },
+  { month: 'Oct', amount: 3100 },
+  { month: 'Nov', amount: 2890 },
+  { month: 'Dec', amount: 3450 },
+];
 
 export default function DashboardPage() {
   const {
@@ -96,6 +67,11 @@ export default function DashboardPage() {
     updateOrderStatus,
     gigs,
     jobs,
+    savedJobIds,
+    savedGigIds,
+    setSelectedJob,
+    setSelectedGig,
+    openApplyModal,
     openPostModal,
     openChatWith,
     showToast,
@@ -117,7 +93,6 @@ export default function DashboardPage() {
     return role === 'employer' ? 'recruiter' : 'applier';
   });
 
-  // Sync mode when persona changes
   useEffect(() => {
     const timer = setTimeout(() => {
       if (activePersonaId === 'sarah-recruiter') {
@@ -129,60 +104,82 @@ export default function DashboardPage() {
     return () => clearTimeout(timer);
   }, [activePersonaId]);
 
-  // Applier Filter states
-  const [appSearchQuery, setAppSearchQuery] = useState('');
-  const [appStatusFilter, setAppStatusFilter] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showFilterPanel, setShowFilterPanel] = useState(true);
+
+  // Applier Filters
+  const [selectedAppStatuses, setSelectedAppStatuses] = useState<string[]>([]);
   const [expandedAppId, setExpandedAppId] = useState<string | null>(null);
 
-  // Recruiter Filter states
-  const [candidateFilterStage, setCandidateFilterStage] = useState<string>('all');
-  const [candidateSearchQuery, setCandidateSearchQuery] = useState('');
+  // Recruiter Filters
+  const [selectedCandidateStages, setSelectedCandidateStages] = useState<string[]>([]);
 
-  // Interview modal simulation
+  // Gigs Filters
+  const [selectedOrderStatuses, setSelectedOrderStatuses] = useState<string[]>([]);
+  const [minOrderPrice, setMinOrderPrice] = useState<number>(0);
+
+  // Modals
   const [interviewModalCandidate, setInterviewModalCandidate] = useState<JobApplication | null>(null);
-  const [interviewDate, setInterviewDate] = useState('2026-10-30T14:00');
-
-  // Withdraw simulation modal
+  const [interviewDate, setInterviewDate] = useState('2026-12-20T14:00');
   const [isWithdrawOpen, setIsWithdrawOpen] = useState(false);
   const [withdrawAmount, setWithdrawAmount] = useState('850');
+
+  const toggleInList = (list: string[], value: string, setter: (next: string[]) => void) => {
+    if (list.includes(value)) {
+      setter(list.filter((item) => item !== value));
+    } else {
+      setter([...list, value]);
+    }
+  };
+
+  const resetActiveFilters = () => {
+    setSearchQuery('');
+    if (dashboardMode === 'applier') setSelectedAppStatuses([]);
+    if (dashboardMode === 'recruiter') setSelectedCandidateStages([]);
+    if (dashboardMode === 'gigs') {
+      setSelectedOrderStatuses([]);
+      setMinOrderPrice(0);
+    }
+  };
 
   const handleWithdraw = (e: React.FormEvent) => {
     e.preventDefault();
     setIsWithdrawOpen(false);
-    showToast(`Direct deposit of $${withdrawAmount}.00 initiated to checking account •••• 8904.`, 'success');
+    showToast(`Transfer of $${withdrawAmount}.00 initiated to checking •••• 8904.`, 'success');
   };
 
   const handleScheduleInterview = () => {
     if (interviewModalCandidate) {
       updateApplicationStatus(interviewModalCandidate.id, 'Interview Scheduled');
       setInterviewModalCandidate(null);
-      showToast(`Technical interview scheduled with ${interviewModalCandidate.applicantName}!`, 'success');
+      showToast(`Interview scheduled with ${interviewModalCandidate.applicantName}.`, 'success');
     }
   };
 
-  // Filtered applications for Applier
   const filteredApplications = useMemo(() => {
     return applications.filter((a) => {
-      if (appStatusFilter !== 'all' && a.status !== appStatusFilter) return false;
-      if (appSearchQuery.trim()) {
-        const q = appSearchQuery.toLowerCase();
-        const matchesTitle = a.jobTitle.toLowerCase().includes(q);
-        const matchesCompany = a.company.toLowerCase().includes(q);
-        const matchesStatus = a.status.toLowerCase().includes(q);
-        if (!matchesTitle && !matchesCompany && !matchesStatus) return false;
+      if (selectedAppStatuses.length > 0 && !selectedAppStatuses.includes(a.status)) {
+        return false;
+      }
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        return (
+          a.jobTitle.toLowerCase().includes(q) ||
+          a.company.toLowerCase().includes(q) ||
+          a.status.toLowerCase().includes(q)
+        );
       }
       return true;
     });
-  }, [applications, appStatusFilter, appSearchQuery]);
+  }, [applications, selectedAppStatuses, searchQuery]);
 
-  // Filtered candidates for Recruiter
   const filteredCandidates = useMemo(() => {
     return applications.filter((app) => {
-      if (candidateFilterStage !== 'all' && app.status !== candidateFilterStage) {
+      if (selectedCandidateStages.length > 0 && !selectedCandidateStages.includes(app.status)) {
         return false;
       }
-      if (candidateSearchQuery.trim()) {
-        const q = candidateSearchQuery.toLowerCase();
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
         return (
           app.applicantName.toLowerCase().includes(q) ||
           app.jobTitle.toLowerCase().includes(q) ||
@@ -191,9 +188,28 @@ export default function DashboardPage() {
       }
       return true;
     });
-  }, [applications, candidateFilterStage, candidateSearchQuery]);
+  }, [applications, selectedCandidateStages, searchQuery]);
 
-  // Status Stepper helper
+  const filteredOrders = useMemo(() => {
+    return orders.filter((ord) => {
+      if (selectedOrderStatuses.length > 0 && !selectedOrderStatuses.includes(ord.status)) {
+        return false;
+      }
+      if (ord.price < minOrderPrice) {
+        return false;
+      }
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        return (
+          ord.gigTitle.toLowerCase().includes(q) ||
+          ord.sellerName.toLowerCase().includes(q) ||
+          ord.id.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [orders, selectedOrderStatuses, minOrderPrice, searchQuery]);
+
   const getStepperStatusIndex = (status: JobApplication['status']) => {
     switch (status) {
       case 'Under Review':
@@ -211,1080 +227,1477 @@ export default function DashboardPage() {
     }
   };
 
-  // Scheduled interviews count
-  const scheduledInterviewsCount = applications.filter(
-    (a) => a.status === 'Interview Scheduled'
-  ).length;
+  const scheduledInterviews = useMemo(
+    () => applications.filter((a) => a.status === 'Interview Scheduled'),
+    [applications]
+  );
 
-  // Shortlisted count
-  const shortlistedCount = applications.filter(
-    (a) => a.status === 'Shortlisted'
-  ).length;
+  const savedJobs = useMemo(
+    () => jobs.filter((j) => savedJobIds.includes(j.id)),
+    [jobs, savedJobIds]
+  );
 
-  // GSAP animation refs
-  const dashboardContainerRef = useRef<HTMLDivElement>(null);
-  const readingContentRef = useRef<HTMLDivElement>(null);
+  const savedGigs = useMemo(
+    () => gigs.filter((g) => savedGigIds.includes(g.id)),
+    [gigs, savedGigIds]
+  );
 
-  // GSAP: Animate reading changes
-  useEffect(() => {
-    if (!readingContentRef.current) return;
-    gsap.fromTo(
-      readingContentRef.current,
-      { opacity: 0, y: 12 },
-      { opacity: 1, y: 0, duration: 0.3, ease: 'power2.out' }
-    );
-  }, [dashboardMode]);
+  const stageCounts = useMemo(() => {
+    return {
+      'Under Review': applications.filter((a) => a.status === 'Under Review').length,
+      Shortlisted: applications.filter((a) => a.status === 'Shortlisted').length,
+      'Interview Scheduled': applications.filter((a) => a.status === 'Interview Scheduled').length,
+      'Offer Extended': applications.filter((a) => a.status === 'Offer Extended').length,
+    };
+  }, [applications]);
+
+  const escrowTotal = useMemo(
+    () => orders.filter((o) => o.status !== 'Completed').reduce((sum, o) => sum + o.price, 0),
+    [orders]
+  );
+
+  // ================= APACHE ECHARTS OPTIONS =================
+  const applierChartOption = useMemo<EChartsOption>(
+    () => ({
+      backgroundColor: 'transparent',
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: '#18181b',
+        borderColor: '#3f3f46',
+        textStyle: { color: '#f4f4f5', fontSize: 12 },
+        axisPointer: { type: 'shadow' },
+      },
+      legend: {
+        top: 0,
+        right: 0,
+        itemWidth: 10,
+        itemHeight: 10,
+        textStyle: { color: '#a1a1aa', fontSize: 11 },
+      },
+      grid: { left: 28, right: 16, top: 34, bottom: 24 },
+      xAxis: {
+        type: 'category',
+        data: WEEKLY_ACTIVITY.map((d) => d.day),
+        axisLine: { lineStyle: { color: '#27272a' } },
+        axisLabel: { color: '#a1a1aa', fontSize: 11 },
+        axisTick: { show: false },
+      },
+      yAxis: [
+        {
+          type: 'value',
+          splitLine: { lineStyle: { color: '#27272a', type: 'dashed' } },
+          axisLabel: { color: '#71717a', fontSize: 10 },
+        },
+        {
+          type: 'value',
+          show: false,
+          max: 8,
+        },
+      ],
+      series: [
+        {
+          name: 'Profile Views',
+          type: 'bar',
+          barWidth: 18,
+          itemStyle: {
+            borderRadius: [4, 4, 0, 0],
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: '#3b82f6' },
+              { offset: 1, color: '#1d4ed8' },
+            ]),
+          },
+          data: WEEKLY_ACTIVITY.map((d) => d.views),
+        },
+        {
+          name: 'Recruiter Actions',
+          type: 'line',
+          yAxisIndex: 1,
+          smooth: true,
+          symbol: 'circle',
+          symbolSize: 7,
+          lineStyle: { color: '#f97316', width: 2.5 },
+          itemStyle: { color: '#f97316', borderColor: '#09090b', borderWidth: 2 },
+          areaStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: 'rgba(249, 115, 22, 0.35)' },
+              { offset: 1, color: 'rgba(249, 115, 22, 0.0)' },
+            ]),
+          },
+          data: WEEKLY_ACTIVITY.map((d) => d.actions),
+        },
+      ],
+    }),
+    []
+  );
+
+  const recruiterChartOption = useMemo<EChartsOption>(() => {
+    const stages: Array<{ key: keyof typeof stageCounts; label: string; color: string }> = [
+      { key: 'Under Review', label: 'Under Review', color: '#3b82f6' },
+      { key: 'Shortlisted', label: 'Shortlisted', color: '#10b981' },
+      { key: 'Interview Scheduled', label: 'Interview', color: '#f97316' },
+      { key: 'Offer Extended', label: 'Offers', color: '#8b5cf6' },
+    ];
+
+    return {
+      backgroundColor: 'transparent',
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: '#18181b',
+        borderColor: '#3f3f46',
+        textStyle: { color: '#f4f4f5', fontSize: 12 },
+        axisPointer: { type: 'shadow' },
+      },
+      grid: { left: 90, right: 28, top: 14, bottom: 22 },
+      xAxis: {
+        type: 'value',
+        minInterval: 1,
+        splitLine: { lineStyle: { color: '#27272a', type: 'dashed' } },
+        axisLabel: { color: '#71717a', fontSize: 10 },
+      },
+      yAxis: {
+        type: 'category',
+        inverse: true,
+        data: stages.map((s) => s.label),
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { color: '#e4e4e7', fontSize: 11, fontWeight: 600 },
+      },
+      series: [
+        {
+          name: 'Candidates',
+          type: 'bar',
+          barWidth: 18,
+          cursor: 'pointer',
+          label: {
+            show: true,
+            position: 'right',
+            color: '#e4e4e7',
+            fontSize: 11,
+            fontWeight: 700,
+          },
+          data: stages.map((s) => {
+            const isSelected = selectedCandidateStages.includes(s.key);
+            return {
+              value: stageCounts[s.key],
+              stageKey: s.key,
+              itemStyle: {
+                borderRadius: [0, 4, 4, 0],
+                color: s.color,
+                opacity: selectedCandidateStages.length === 0 || isSelected ? 1 : 0.35,
+              },
+            };
+          }),
+        },
+      ],
+    };
+  }, [stageCounts, selectedCandidateStages]);
+
+  const handleRecruiterChartClick = (params: ECElementEvent) => {
+    const dataObj = params.data as { stageKey?: string } | undefined;
+    if (dataObj?.stageKey) {
+      toggleInList(
+        selectedCandidateStages,
+        dataObj.stageKey,
+        setSelectedCandidateStages
+      );
+    }
+  };
+
+  const gigsChartOption = useMemo<EChartsOption>(
+    () => ({
+      backgroundColor: 'transparent',
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: '#18181b',
+        borderColor: '#3f3f46',
+        textStyle: { color: '#f4f4f5', fontSize: 12 },
+        valueFormatter: (value) => `$${Number(value).toLocaleString()}`,
+      },
+      legend: {
+        top: 0,
+        right: 0,
+        itemWidth: 10,
+        itemHeight: 10,
+        textStyle: { color: '#a1a1aa', fontSize: 11 },
+      },
+      grid: { left: 44, right: 16, top: 34, bottom: 24 },
+      xAxis: {
+        type: 'category',
+        data: MONTHLY_REVENUE.map((m) => m.month),
+        axisLine: { lineStyle: { color: '#27272a' } },
+        axisLabel: { color: '#a1a1aa', fontSize: 11 },
+        axisTick: { show: false },
+      },
+      yAxis: {
+        type: 'value',
+        splitLine: { lineStyle: { color: '#27272a', type: 'dashed' } },
+        axisLabel: {
+          color: '#71717a',
+          fontSize: 10,
+          formatter: (val: number) => `$${(val / 1000).toFixed(1)}k`,
+        },
+      },
+      series: [
+        {
+          name: 'Released Payouts',
+          type: 'bar',
+          barWidth: 20,
+          itemStyle: {
+            borderRadius: [4, 4, 0, 0],
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: '#10b981' },
+              { offset: 1, color: '#059669' },
+            ]),
+          },
+          data: MONTHLY_REVENUE.map((m) => m.amount),
+        },
+        {
+          name: 'Escrow Volume',
+          type: 'line',
+          smooth: true,
+          symbol: 'circle',
+          symbolSize: 6,
+          lineStyle: { color: '#f97316', width: 2.5 },
+          itemStyle: { color: '#f97316', borderColor: '#09090b', borderWidth: 2 },
+          data: MONTHLY_REVENUE.map((m, idx) =>
+            idx === MONTHLY_REVENUE.length - 1 ? m.amount + escrowTotal : Math.round(m.amount * 1.18)
+          ),
+        },
+      ],
+    }),
+    [escrowTotal]
+  );
+
+  const gigsDonutOption = useMemo<EChartsOption>(() => {
+    const statusMap: Record<string, number> = {
+      'In Progress': 0,
+      'Reviewing Delivery': 0,
+      'Revision Requested': 0,
+      Completed: 0,
+    };
+    orders.forEach((o) => {
+      statusMap[o.status] = (statusMap[o.status] || 0) + 1;
+    });
+
+    return {
+      tooltip: {
+        trigger: 'item',
+        backgroundColor: '#18181b',
+        borderColor: '#3f3f46',
+        textStyle: { color: '#f4f4f5', fontSize: 11 },
+      },
+      series: [
+        {
+          name: 'Orders',
+          type: 'pie',
+          radius: ['52%', '78%'],
+          avoidLabelOverlap: true,
+          itemStyle: { borderRadius: 3, borderColor: '#ffffff', borderWidth: 2 },
+          label: { show: false },
+          data: [
+            { value: statusMap['In Progress'], name: 'In Progress', itemStyle: { color: '#2563eb' } },
+            { value: statusMap['Reviewing Delivery'], name: 'Reviewing', itemStyle: { color: '#f97316' } },
+            { value: statusMap['Revision Requested'], name: 'Revisions', itemStyle: { color: '#e11d48' } },
+            { value: statusMap.Completed, name: 'Completed', itemStyle: { color: '#10b981' } },
+          ].filter((d) => d.value > 0),
+        },
+      ],
+    };
+  }, [orders]);
+
+  const activeItemCount =
+    dashboardMode === 'applier'
+      ? filteredApplications.length
+      : dashboardMode === 'recruiter'
+      ? filteredCandidates.length
+      : filteredOrders.length;
 
   return (
-    <div ref={dashboardContainerRef} className="min-h-screen bg-slate-50/50 pb-24">
-      {/* ============================================================== */}
-      {/* EXECUTIVE ENTERPRISE HEADER                                     */}
-      {/* ============================================================== */}
-      <div className="bg-white border-b border-slate-200/90 shadow-2xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-          {/* Top Identity & Workspace Strip */}
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <div className="relative">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={currentUser?.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=160&auto=format&fit=crop&q=80'}
-                  alt={currentUser?.name || 'Alex Mercer'}
-                  className="w-13 h-13 rounded-2xl object-cover border border-slate-200 shadow-2xs shrink-0"
-                />
-                <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-emerald-500 rounded-full border-2 border-white" />
-              </div>
+    <div className="min-h-screen bg-[#f4f6fa] pb-20">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* ============================================================== */}
+          {/* LEFT RAIL: Profile + 3-Reading Selector + Recent Status        */}
+          {/* ============================================================== */}
+          <aside className="lg:col-span-3 space-y-4">
+            {/* 1. Profile Card */}
+            <div className="bg-white rounded-xl border border-slate-200/80 shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-5 relative text-center space-y-3.5">
+              <button
+                onClick={() => setIsPersonaModalOpen(true)}
+                className="absolute top-3.5 right-3.5 w-8 h-8 rounded-lg bg-slate-50 border border-slate-200/80 text-zinc-500 hover:text-zinc-900 hover:bg-slate-100 flex items-center justify-center transition-colors"
+                title="Switch demo account"
+              >
+                <Briefcase className="w-4 h-4" />
+              </button>
 
-              <div className="space-y-1">
-                <div className="flex items-center gap-2.5">
-                  <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+              <div className="pt-1 flex flex-col items-center space-y-2">
+                <div className="relative">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={currentUser?.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=160&auto=format&fit=crop&q=80'}
+                    alt={currentUser?.name || 'Alex Mercer'}
+                    className="w-16 h-16 rounded-full object-cover border border-slate-200"
+                  />
+                  <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white" />
+                </div>
+                <div>
+                  <h1 className="text-sm font-bold text-zinc-900 tracking-tight">
                     {currentUser?.name || 'Alex Mercer'}
                   </h1>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                    <ShieldCheck className="w-3 h-3 text-[#0a66c2]" />
-                    <span>Verified Talent</span>
-                  </span>
-                  <button
-                    onClick={() => setIsPersonaModalOpen(true)}
-                    className="text-[11px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/80 px-2.5 py-0.5 rounded-full transition-colors hidden sm:inline-flex items-center gap-1"
-                  >
-                    <Sparkles className="w-3 h-3 text-indigo-600" />
-                    <span>Switch Persona</span>
-                  </button>
+                  <p className="text-xs text-zinc-500 mt-0.5">
+                    {currentUser?.title || 'Senior Software Engineer'}
+                  </p>
                 </div>
-                <p className="text-xs text-slate-500">
-                  {currentUser?.title || 'Senior Software Engineer'} • {currentUser?.location || 'San Francisco, CA'} •{' '}
-                  <span className="text-slate-700 font-semibold">{currentUser?.email}</span>
-                </p>
               </div>
-            </div>
 
-            {/* Profile Completeness & Action */}
-            <div className="flex items-center gap-3 shrink-0">
-              <div className="hidden lg:flex items-center gap-3 px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200/90 text-xs text-slate-600">
-                <div className="w-20 h-2 bg-slate-200 rounded-full overflow-hidden">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] text-zinc-500">
+                  <span>Profile strength</span>
+                  <span className="font-semibold text-zinc-800 tabular-nums">
+                    {currentUser?.profileCompleteness || 85}%
+                  </span>
+                </div>
+                <div className="w-full h-1.5 rounded-sm bg-slate-100 overflow-hidden">
                   <div
-                    className="h-full bg-[#0a66c2] rounded-full transition-all duration-500"
+                    className="h-full bg-[#2563eb]"
                     style={{ width: `${currentUser?.profileCompleteness || 85}%` }}
                   />
                 </div>
-                <span className="font-bold text-slate-800">
-                  {currentUser?.profileCompleteness || 85}% Profile Strength
-                </span>
               </div>
 
               <button
                 onClick={() => setIsProfileDrawerOpen(true)}
-                className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition-colors shadow-2xs"
+                className="w-full py-2 px-4 rounded-lg border border-slate-200 text-xs font-semibold text-zinc-800 hover:bg-slate-50 transition-colors"
               >
-                Edit Resume & Bio
-              </button>
-
-              <button
-                onClick={() => openPostModal()}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#0a66c2] hover:bg-[#084e96] transition-all shadow-2xs hover:scale-[1.02]"
-              >
-                <PlusCircle className="w-4 h-4" />
-                <span>+ Post an Opportunity</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Controlled Segmented Switcher Strip */}
-          <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 border-t border-slate-100">
-            <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200 shadow-2xs text-xs font-semibold">
-              <button
-                onClick={() => {
-                  setDashboardMode('applier');
-                  setRole('freelancer');
-                }}
-                className={`flex items-center justify-center gap-2 px-4 py-2 rounded-lg transition-all ${
-                  dashboardMode === 'applier'
-                    ? 'bg-white text-slate-900 shadow-xs font-bold'
-                    : 'text-slate-500 hover:text-slate-900'
-                }`}
-              >
-                <User className="w-3.5 h-3.5 text-[#0a66c2]" />
-                <span>Candidate / Applier Hub</span>
-                <span className="text-[10px] bg-blue-50 text-[#0a66c2] px-1.5 py-0.2 rounded-full font-bold">
-                  {applications.length}
-                </span>
-              </button>
-
-              <button
-                onClick={() => {
-                  setDashboardMode('recruiter');
-                  setRole('employer');
-                }}
-                className={`flex items-center justify-center gap-2 px-4 py-2 rounded-lg transition-all ${
-                  dashboardMode === 'recruiter'
-                    ? 'bg-white text-slate-900 shadow-xs font-bold'
-                    : 'text-slate-500 hover:text-slate-900'
-                }`}
-              >
-                <Briefcase className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Recruiter ATS Pipeline</span>
-                <span className="text-[10px] bg-emerald-50 text-emerald-700 px-1.5 py-0.2 rounded-full font-bold">
-                  {applications.length + 32}
-                </span>
-              </button>
-
-              <button
-                onClick={() => setDashboardMode('gigs')}
-                className={`flex items-center justify-center gap-2 px-4 py-2 rounded-lg transition-all ${
-                  dashboardMode === 'gigs'
-                    ? 'bg-white text-slate-900 shadow-xs font-bold'
-                    : 'text-slate-500 hover:text-slate-900'
-                }`}
-              >
-                <Sparkles className="w-3.5 h-3.5 text-purple-600" />
-                <span>Gigs & Escrow Deliverables</span>
-                <span className="text-[10px] bg-purple-50 text-purple-700 px-1.5 py-0.2 rounded-full font-bold">
-                  {orders.length}
-                </span>
+                View Resume
               </button>
             </div>
 
-            <div className="flex items-center gap-2 text-xs text-slate-400 self-end sm:self-center font-medium">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              <span>Real-Time Sync • BusyBoxes Production Workspace</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ============================================================== */}
-      {/* CONTROLLED READING CONTAINER                                   */}
-      {/* ============================================================== */}
-      <div ref={readingContentRef} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
-        {/* ============================================================== */}
-        {/* READING 1: CANDIDATE / APPLIER READING                         */}
-        {/* ============================================================== */}
-        {dashboardMode === 'applier' && (
-          <div className="space-y-8">
-            {/* Actionable Next Step Callout Banner */}
-            <div className="p-5 rounded-2xl bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-2">
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-400 text-amber-950 uppercase tracking-wide">
-                    Confirmed Interview
-                  </span>
-                  <span className="text-xs text-slate-300">Oct 30, 2026 • 2:00 PM EST</span>
-                </div>
-                <h3 className="text-base sm:text-lg font-bold tracking-tight">
-                  Technical Architecture Round with HyperScale AI
-                </h3>
-                <p className="text-xs text-slate-300 max-w-xl">
-                  Host: <strong>Sarah Jenkins (VP of Engineering)</strong> • Focus: Next.js 16 App Router, micro-frontend architecture, and distributed state.
-                </p>
+            {/* 2. Controlled Workspace Views (3-tile selector) */}
+            <div className="bg-white rounded-xl border border-slate-200/80 shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-bold text-zinc-900">Workspace View</h2>
+                <span className="text-[11px] text-zinc-400">Mode</span>
               </div>
 
-              <div className="flex items-center gap-2.5 shrink-0">
+              <div className="grid grid-cols-3 gap-2">
                 <button
-                  onClick={() =>
-                    showToast('Opening virtual interview room simulation on Google Meet...', 'info')
-                  }
-                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-900 bg-white hover:bg-slate-100 transition-all shadow-xs flex items-center gap-1.5"
+                  type="button"
+                  onClick={() => {
+                    setDashboardMode('applier');
+                    setRole('freelancer');
+                  }}
+                  className={`p-2.5 rounded-lg text-left transition-all flex flex-col justify-between min-h-[88px] ${
+                    dashboardMode === 'applier'
+                      ? 'bg-gradient-to-br from-[#ff8a3d] to-[#f97316] text-white shadow-sm'
+                      : 'bg-[#f8fafc] border border-slate-200/70 text-zinc-800 hover:border-slate-300'
+                  }`}
                 >
-                  <Video className="w-3.5 h-3.5 text-[#0a66c2]" />
-                  <span>Join Google Meet</span>
-                </button>
-                <button
-                  onClick={() =>
-                    showToast('Interview preparation guide downloaded as PDF.', 'success')
-                  }
-                  className="px-3 py-2 rounded-xl text-xs font-semibold text-white bg-white/10 hover:bg-white/20 border border-white/20 transition-all"
-                >
-                  Prep Guide
-                </button>
-              </div>
-            </div>
-
-            {/* Candidate Executive KPI Grid */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-2 hover:border-slate-300 transition-colors">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    Applications Sent
-                  </span>
-                  <div className="w-8 h-8 rounded-xl bg-blue-50 text-[#0a66c2] flex items-center justify-center font-bold">
-                    <Briefcase className="w-4 h-4" />
-                  </div>
-                </div>
-                <div>
-                  <p className="text-3xl font-black text-slate-900 tracking-tight">
-                    <AnimatedNumber value={applications.length} />
-                  </p>
-                  <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-1">
-                    <TrendingUp className="w-3.5 h-3.5 text-emerald-600" />
-                    <span><strong>1 Shortlisted</strong> • 1 in interview</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-2 hover:border-slate-300 transition-colors">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    Interviews
-                  </span>
-                  <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
-                    <Calendar className="w-4 h-4" />
-                  </div>
-                </div>
-                <div>
-                  <p className="text-3xl font-black text-amber-600 tracking-tight">
-                    <AnimatedNumber value={scheduledInterviewsCount || 1} />
-                  </p>
-                  <span className="text-xs text-slate-500 mt-1 block">
-                    Upcoming round this week
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-2 hover:border-slate-300 transition-colors">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    Profile Visibility
-                  </span>
-                  <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center font-bold">
-                    <Award className="w-4 h-4" />
-                  </div>
-                </div>
-                <div>
-                  <p className="text-3xl font-black text-indigo-900 tracking-tight">
-                    <AnimatedNumber value={48} />
-                  </p>
-                  <span className="text-xs text-emerald-600 font-semibold mt-1 block">
-                    +18% recruiter searches
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-2 hover:border-slate-300 transition-colors">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    Configured Alerts
-                  </span>
-                  <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center font-bold">
-                    <Bell className="w-4 h-4" />
-                  </div>
-                </div>
-                <div>
-                  <p className="text-3xl font-black text-slate-900 tracking-tight">
-                    <AnimatedNumber value={jobAlerts.length} />
-                  </p>
-                  <button
-                    onClick={() => setIsJobAlertModalOpen(true)}
-                    className="text-xs text-[#0a66c2] font-bold hover:underline block mt-1"
+                  <div
+                    className={`w-6 h-6 rounded-md flex items-center justify-center ${
+                      dashboardMode === 'applier'
+                        ? 'bg-white/20 text-white'
+                        : 'bg-white border border-slate-200/80 text-zinc-500'
+                    }`}
                   >
-                    + Add alert digest
-                  </button>
-                </div>
+                    <User className="w-3.5 h-3.5" />
+                  </div>
+                  <div className="pt-2">
+                    <span className="text-sm font-bold block tabular-nums leading-tight">
+                      {applications.length}
+                    </span>
+                    <span
+                      className={`text-[11px] block mt-0.5 ${
+                        dashboardMode === 'applier' ? 'text-orange-50' : 'text-zinc-500'
+                      }`}
+                    >
+                      Applier
+                    </span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDashboardMode('recruiter');
+                    setRole('employer');
+                  }}
+                  className={`p-2.5 rounded-lg text-left transition-all flex flex-col justify-between min-h-[88px] ${
+                    dashboardMode === 'recruiter'
+                      ? 'bg-gradient-to-br from-[#ff8a3d] to-[#f97316] text-white shadow-sm'
+                      : 'bg-[#f8fafc] border border-slate-200/70 text-zinc-800 hover:border-slate-300'
+                  }`}
+                >
+                  <div
+                    className={`w-6 h-6 rounded-md flex items-center justify-center ${
+                      dashboardMode === 'recruiter'
+                        ? 'bg-white/20 text-white'
+                        : 'bg-white border border-slate-200/80 text-zinc-500'
+                    }`}
+                  >
+                    <Briefcase className="w-3.5 h-3.5" />
+                  </div>
+                  <div className="pt-2">
+                    <span className="text-sm font-bold block tabular-nums leading-tight">
+                      {jobs.length}
+                    </span>
+                    <span
+                      className={`text-[11px] block mt-0.5 ${
+                        dashboardMode === 'recruiter' ? 'text-orange-50' : 'text-zinc-500'
+                      }`}
+                    >
+                      Recruiter
+                    </span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setDashboardMode('gigs')}
+                  className={`p-2.5 rounded-lg text-left transition-all flex flex-col justify-between min-h-[88px] ${
+                    dashboardMode === 'gigs'
+                      ? 'bg-gradient-to-br from-[#ff8a3d] to-[#f97316] text-white shadow-sm'
+                      : 'bg-[#f8fafc] border border-slate-200/70 text-zinc-800 hover:border-slate-300'
+                  }`}
+                >
+                  <div
+                    className={`w-6 h-6 rounded-md flex items-center justify-center ${
+                      dashboardMode === 'gigs'
+                        ? 'bg-white/20 text-white'
+                        : 'bg-white border border-slate-200/80 text-zinc-500'
+                    }`}
+                  >
+                    <Layers className="w-3.5 h-3.5" />
+                  </div>
+                  <div className="pt-2">
+                    <span className="text-sm font-bold block tabular-nums leading-tight">
+                      {orders.length}
+                    </span>
+                    <span
+                      className={`text-[11px] block mt-0.5 ${
+                        dashboardMode === 'gigs' ? 'text-orange-50' : 'text-zinc-500'
+                      }`}
+                    >
+                      Gigs
+                    </span>
+                  </div>
+                </button>
               </div>
             </div>
 
-            {/* Applications Table / Cards Section */}
-            <div className="bg-white rounded-3xl border border-slate-200/90 shadow-2xs p-6 sm:p-8 space-y-6">
-              <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-4 border-b border-slate-100">
-                <div>
-                  <h3 className="text-lg font-black text-slate-900 tracking-tight">
-                    Active Career Applications ({applications.length})
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Real-time status tracking, attached resume versions, and direct employer communications
-                  </p>
-                </div>
+            {/* 3. Recent Status Card */}
+            <div className="bg-white rounded-xl border border-slate-200/80 shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-4 space-y-3">
+              <h2 className="text-xs font-bold text-zinc-900">Recent Status</h2>
 
-                {/* Filter and Search controls */}
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-                  {/* Status Pills */}
-                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                    {[
-                      { label: 'All', value: 'all' },
-                      { label: 'Under Review', value: 'Under Review' },
-                      { label: 'Shortlisted', value: 'Shortlisted' },
-                      { label: 'Interview', value: 'Interview Scheduled' },
-                    ].map((pill) => (
-                      <button
-                        key={pill.value}
-                        onClick={() => setAppStatusFilter(pill.value)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                          appStatusFilter === pill.value
-                            ? 'bg-[#0a66c2] text-white shadow-2xs font-bold'
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              <div className="space-y-2.5">
+                {dashboardMode === 'gigs' ? (
+                  orders.slice(0, 3).map((ord) => (
+                    <div key={ord.id} className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-lg bg-slate-100 text-zinc-700 font-semibold text-[11px] flex items-center justify-center shrink-0">
+                          {ord.sellerName.slice(0, 2).toUpperCase()}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-zinc-900 truncate">
+                            {ord.gigTitle}
+                          </p>
+                          <p className="text-[11px] text-zinc-400 truncate">{ord.sellerName}</p>
+                        </div>
+                      </div>
+                      <span
+                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-md shrink-0 ${
+                          ord.status === 'Completed'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : ord.status === 'Reviewing Delivery'
+                            ? 'bg-amber-50 text-amber-700'
+                            : ord.status === 'Revision Requested'
+                            ? 'bg-rose-50 text-rose-700'
+                            : 'bg-blue-50 text-[#2563eb]'
                         }`}
                       >
-                        {pill.label}
-                      </button>
-                    ))}
-                  </div>
+                        {ord.status === 'Reviewing Delivery' ? 'In review' : ord.status}
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  applications.slice(0, 3).map((app) => (
+                    <div key={app.id} className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-lg bg-slate-100 text-zinc-700 font-semibold text-[11px] flex items-center justify-center shrink-0">
+                          {app.company.slice(0, 2).toUpperCase()}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-zinc-900 truncate">
+                            {dashboardMode === 'recruiter' ? app.applicantName : app.jobTitle}
+                          </p>
+                          <p className="text-[11px] text-zinc-400 truncate">
+                            {dashboardMode === 'recruiter' ? app.jobTitle : app.company}
+                          </p>
+                        </div>
+                      </div>
+                      <span
+                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-md shrink-0 ${
+                          STATUS_PILL_STYLES[app.status]
+                        }`}
+                      >
+                        {app.status === 'Interview Scheduled'
+                          ? 'Interview'
+                          : app.status === 'Under Review'
+                          ? 'On process'
+                          : app.status}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </aside>
 
-                  <div className="relative w-full sm:w-60">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={appSearchQuery}
-                      onChange={(e) => setAppSearchQuery(e.target.value)}
-                      placeholder="Search company or role..."
-                      className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-[#0a66c2] focus:bg-white transition-colors"
-                    />
-                  </div>
-                </div>
+          {/* ============================================================== */}
+          {/* CENTER COLUMN: Search + Apache ECharts + Operational Cards     */}
+          {/* ============================================================== */}
+          <main className={`${showFilterPanel ? 'lg:col-span-6' : 'lg:col-span-9'} space-y-5`}>
+            {/* Top Search Bar + Filter Button */}
+            <div className="flex items-center gap-2.5">
+              <div className="relative flex-1 bg-white rounded-xl border border-slate-200/80 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={
+                    dashboardMode === 'applier'
+                      ? 'Search your applications or company...'
+                      : dashboardMode === 'recruiter'
+                      ? 'Search candidate name, email, or role...'
+                      : 'Search gig orders, clients, or order ID...'
+                  }
+                  className="w-full pl-3.5 pr-10 py-2.5 text-xs sm:text-sm text-zinc-900 placeholder-zinc-400 bg-transparent rounded-xl focus:outline-none"
+                />
+                <Search className="w-4 h-4 text-[#f97316] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
 
-              {filteredApplications.length === 0 ? (
-                <div className="py-16 text-center text-xs text-slate-500 space-y-3">
-                  <Briefcase className="w-8 h-8 text-slate-300 mx-auto" />
-                  <p className="font-semibold text-slate-700">No applications matched your filter criteria.</p>
-                  <Link
-                    href="/jobs"
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#0a66c2] hover:bg-[#084e96] transition-colors shadow-2xs"
-                  >
-                    <span>Explore Open Opportunities</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
+              <button
+                type="button"
+                onClick={() => setShowFilterPanel((prev) => !prev)}
+                className={`px-3.5 py-2.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors shrink-0 ${
+                  showFilterPanel
+                    ? 'bg-[#2563eb] text-white hover:bg-[#1d4ed8]'
+                    : 'bg-white text-zinc-700 border border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>Filter</span>
+              </button>
+            </div>
+
+            {/* ================= APACHE ECHARTS ANALYTICS PER MODE ================= */}
+            {dashboardMode === 'applier' && (
+              <div className="bg-zinc-950 text-white rounded-xl p-5 border border-zinc-800 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#ff8a3d]">
+                      Candidate Momentum
+                    </span>
+                    <h2 className="text-sm sm:text-base font-bold mt-0.5">
+                      Weekly profile views &amp; recruiter actions
+                    </h2>
+                  </div>
+                  <div className="text-right tabular-nums">
+                    <span className="text-base font-bold text-white block">
+                      {WEEKLY_ACTIVITY.reduce((s, d) => s + d.views, 0)} views
+                    </span>
+                    <span className="text-[11px] text-zinc-400">
+                      {WEEKLY_ACTIVITY.reduce((s, d) => s + d.actions, 0)} actions (7d)
+                    </span>
+                  </div>
                 </div>
-              ) : (
-                <div className="space-y-4">
-                  {filteredApplications.map((app) => {
+
+                <EChart option={applierChartOption} height={185} />
+              </div>
+            )}
+
+            {dashboardMode === 'recruiter' && (
+              <div className="bg-zinc-950 text-white rounded-xl p-5 border border-zinc-800 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#60a5fa]">
+                      ATS Conversion Funnel
+                    </span>
+                    <h2 className="text-sm sm:text-base font-bold mt-0.5">
+                      Click any stage bar to filter pipeline
+                    </h2>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {selectedCandidateStages.length > 0 && (
+                      <button
+                        onClick={() => setSelectedCandidateStages([])}
+                        className="px-2.5 py-1.5 rounded-lg bg-zinc-800 text-[11px] font-semibold text-zinc-200 hover:bg-zinc-700"
+                      >
+                        Clear stage
+                      </button>
+                    )}
+                    <button
+                      onClick={exportCandidatesCSV}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-xs font-semibold text-white transition-colors"
+                    >
+                      <Download className="w-3.5 h-3.5 text-[#60a5fa]" />
+                      <span>Export CSV</span>
+                    </button>
+                  </div>
+                </div>
+
+                <EChart
+                  option={recruiterChartOption}
+                  height={175}
+                  onChartClick={handleRecruiterChartClick}
+                />
+              </div>
+            )}
+
+            {dashboardMode === 'gigs' && (
+              <div className="bg-zinc-950 text-white rounded-xl p-5 border border-zinc-800 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+                      Revenue &amp; Escrow Pulse
+                    </span>
+                    <h2 className="text-sm sm:text-base font-bold mt-0.5">
+                      6-month released payouts vs. escrow volume
+                    </h2>
+                  </div>
+                  <div className="text-right tabular-nums">
+                    <span className="text-base font-bold text-white block">$3,450</span>
+                    <span className="text-[11px] text-emerald-400">
+                      +${escrowTotal.toLocaleString()} in escrow
+                    </span>
+                  </div>
+                </div>
+
+                <EChart option={gigsChartOption} height={185} />
+              </div>
+            )}
+
+            {/* Section Results Header */}
+            <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+              <div className="flex items-baseline gap-2">
+                <h2 className="text-base font-bold text-zinc-900 tracking-tight">
+                  {dashboardMode === 'applier'
+                    ? 'Applier Pipeline'
+                    : dashboardMode === 'recruiter'
+                    ? 'Candidate Pipeline'
+                    : 'Active Gig Orders'}
+                </h2>
+                <span className="text-xs text-zinc-400">
+                  {dashboardMode === 'applier'
+                    ? 'Applications'
+                    : dashboardMode === 'recruiter'
+                    ? 'ATS'
+                    : 'Escrow'}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-3 text-xs text-zinc-500">
+                <span>
+                  Showing{' '}
+                  <strong className="text-[#f97316] font-semibold tabular-nums">
+                    {activeItemCount}
+                  </strong>{' '}
+                  {dashboardMode === 'applier'
+                    ? 'Applications'
+                    : dashboardMode === 'recruiter'
+                    ? 'Candidates'
+                    : 'Orders'}
+                </span>
+
+                <button
+                  onClick={() =>
+                    openPostModal(
+                      dashboardMode === 'gigs'
+                        ? 'gig'
+                        : dashboardMode === 'recruiter'
+                        ? 'job'
+                        : undefined
+                    )
+                  }
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-zinc-900 text-white text-[11px] font-semibold hover:bg-zinc-800"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Post an opportunity</span>
+                </button>
+              </div>
+            </div>
+
+            {/* ================= READING 1: APPLIER ================= */}
+            {dashboardMode === 'applier' && (
+              <div className="space-y-3.5">
+                {filteredApplications.length === 0 ? (
+                  <div className="bg-white rounded-xl border border-slate-200/80 p-10 text-center space-y-3">
+                    <p className="text-sm font-semibold text-zinc-800">
+                      No applications match your filter
+                    </p>
+                    <div className="flex items-center justify-center gap-2">
+                      <button
+                        onClick={resetActiveFilters}
+                        className="px-3.5 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-zinc-700 hover:bg-slate-50"
+                      >
+                        Reset filters
+                      </button>
+                      <Link
+                        href="/jobs"
+                        className="px-3.5 py-2 rounded-lg bg-[#2563eb] text-white text-xs font-semibold hover:bg-[#1d4ed8]"
+                      >
+                        Browse jobs
+                      </Link>
+                    </div>
+                  </div>
+                ) : (
+                  filteredApplications.map((app) => {
                     const stepIdx = getStepperStatusIndex(app.status);
                     const isExpanded = expandedAppId === app.id;
 
                     return (
                       <div
                         key={app.id}
-                        className="p-5 rounded-2xl bg-white border border-slate-200 hover:border-slate-300 shadow-2xs transition-all space-y-4"
+                        className="bg-white rounded-xl border border-slate-200/80 shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-5 space-y-3 transition-shadow hover:shadow-md"
                       >
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                          <div className="flex items-start gap-3.5">
-                            <div className="w-11 h-11 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center font-bold text-[#0a66c2] text-sm shrink-0 shadow-2xs">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-start gap-3 min-w-0">
+                            <div className="w-10 h-10 rounded-lg bg-slate-50 border border-slate-200/80 flex items-center justify-center font-bold text-xs text-zinc-700 shrink-0">
                               {app.company.slice(0, 2).toUpperCase()}
                             </div>
-                            <div className="space-y-0.5">
-                              <div className="flex items-center gap-2">
-                                <span className="text-xs font-bold text-slate-800">{app.company}</span>
-                                <span className="text-slate-300">•</span>
-                                <span className="text-[11px] text-slate-400">Ref: #{app.id}</span>
-                                <span className="text-slate-300">•</span>
-                                <span className="text-[11px] text-slate-400">Applied {app.appliedDate}</span>
-                              </div>
-                              <h4 className="text-sm font-bold text-slate-900 leading-snug">
+                            <div className="min-w-0 space-y-0.5">
+                              <h3 className="text-sm font-bold text-zinc-900 truncate">
                                 {app.jobTitle}
-                              </h4>
-                              <p className="text-xs text-slate-500">
-                                Attached Resume: <strong className="text-slate-700">{app.resumeFileName}</strong>
+                              </h3>
+                              <p className="text-xs text-zinc-400">
+                                <span className="text-zinc-600 font-medium">{app.company}</span> ·
+                                Applied {app.appliedDate}
                               </p>
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-2.5 self-start sm:self-auto">
-                            <span
-                              className={`text-xs font-bold px-3 py-1 rounded-full border ${
-                                app.status === 'Shortlisted'
-                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                  : app.status === 'Interview Scheduled'
-                                  ? 'bg-amber-50 text-amber-700 border-amber-200'
-                                  : app.status === 'Offer Extended'
-                                  ? 'bg-purple-50 text-purple-700 border-purple-200'
-                                  : app.status === 'Declined'
-                                  ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                  : 'bg-blue-50 text-[#0a66c2] border-blue-200'
-                              }`}
-                            >
-                              {app.status}
-                            </span>
-
+                          <div className="flex items-center gap-1 shrink-0">
                             <button
                               onClick={() => openChatWith(app.company, '')}
-                              className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors"
+                              className="p-1.5 rounded-lg text-zinc-400 hover:text-[#2563eb] hover:bg-slate-50 transition-colors"
                               title="Message hiring team"
                             >
                               <MessageSquare className="w-4 h-4" />
                             </button>
-
                             <button
                               onClick={() => setExpandedAppId(isExpanded ? null : app.id)}
-                              className="text-xs font-bold text-slate-600 hover:text-slate-900 flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 transition-colors"
+                              className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 hover:bg-slate-50 transition-colors"
+                              title="View progress timeline"
                             >
-                              <span>{isExpanded ? 'Hide' : 'Timeline'}</span>
                               <ChevronRight
-                                className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                                  isExpanded ? 'rotate-90' : ''
+                                className={`w-4 h-4 transition-transform ${
+                                  isExpanded ? 'rotate-90 text-[#2563eb]' : ''
                                 }`}
                               />
                             </button>
                           </div>
                         </div>
 
-                        {/* Interactive Timeline Stepper */}
+                        <p className="text-xs text-zinc-500 leading-relaxed line-clamp-2">
+                          {app.coverLetter ||
+                            `Submitted resume (${app.resumeFileName}) with ${app.yearsExperience} years of relevant engineering experience.`}
+                        </p>
+
                         {isExpanded && (
-                          <div className="pt-3 border-t border-slate-100 space-y-3 animate-in fade-in duration-150">
-                            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200/90 space-y-2.5">
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-                                ATS Stage Progression:
-                              </span>
-                              <div className="grid grid-cols-4 gap-2 text-center text-xs">
-                                {[
-                                  { label: 'Application Submitted', index: 0 },
-                                  { label: 'Screening Review', index: 1 },
-                                  { label: 'Shortlisted Pool', index: 2 },
-                                  { label: 'Technical Interview', index: 3 },
-                                ].map((step) => {
-                                  const isCompleted = stepIdx >= step.index;
-                                  const isCurrent = stepIdx === step.index;
-
-                                  return (
-                                    <div key={step.label} className="space-y-1.5">
-                                      <div
-                                        className={`h-2 rounded-full transition-all ${
-                                          isCompleted ? 'bg-emerald-500' : 'bg-slate-200'
-                                        }`}
-                                      />
-                                      <span
-                                        className={`text-[11px] block leading-tight ${
-                                          isCurrent
-                                            ? 'font-bold text-slate-900'
-                                            : isCompleted
-                                            ? 'font-semibold text-emerald-700'
-                                            : 'text-slate-400'
-                                        }`}
-                                      >
-                                        {step.label}
-                                      </span>
-                                    </div>
-                                  );
-                                })}
-                              </div>
+                          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/70 space-y-2">
+                            <span className="text-[11px] font-semibold text-zinc-500 block">
+                              Application timeline
+                            </span>
+                            <div className="grid grid-cols-4 gap-2 text-xs">
+                              {[
+                                { label: 'Submitted', index: 0 },
+                                { label: 'In review', index: 1 },
+                                { label: 'Shortlisted', index: 2 },
+                                { label: 'Interview', index: 3 },
+                              ].map((step) => {
+                                const isCompleted = stepIdx >= step.index;
+                                return (
+                                  <div key={step.label} className="space-y-1">
+                                    <div
+                                      className={`h-1.5 rounded-sm ${
+                                        isCompleted ? 'bg-[#2563eb]' : 'bg-slate-200'
+                                      }`}
+                                    />
+                                    <span
+                                      className={`text-[11px] block ${
+                                        isCompleted ? 'font-semibold text-zinc-800' : 'text-zinc-400'
+                                      }`}
+                                    >
+                                      {step.label}
+                                    </span>
+                                  </div>
+                                );
+                              })}
                             </div>
-
-                            {app.coverLetter && (
-                              <div className="text-xs text-slate-600 bg-slate-50 p-3.5 rounded-xl border border-slate-200 italic">
-                                &quot;{app.coverLetter}&quot;
-                              </div>
-                            )}
                           </div>
                         )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
 
-            {/* Active Job Alerts Management */}
-            <div className="bg-white rounded-3xl border border-slate-200/90 shadow-2xs p-6 sm:p-8 space-y-5">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <div>
-                  <h3 className="text-base font-bold text-slate-900">
-                    Active Job Alerts & Notification Digests ({jobAlerts.length})
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Automated email and notification dispatches matching your skill tags and target compensation
-                  </p>
-                </div>
-                <button
-                  onClick={() => setIsJobAlertModalOpen(true)}
-                  className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-[#0a66c2] hover:bg-[#084e96] transition-colors shadow-2xs flex items-center gap-1.5"
-                >
-                  <PlusCircle className="w-3.5 h-3.5" />
-                  <span>+ Create Alert</span>
-                </button>
-              </div>
+                        <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-zinc-600">
+                              {app.resumeFileName}
+                            </span>
+                            <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-zinc-600 tabular-nums">
+                              {app.yearsExperience}y+ exp
+                            </span>
+                          </div>
 
-              {jobAlerts.length === 0 ? (
-                <p className="text-xs text-slate-500 py-6 text-center">No active alerts configured.</p>
-              ) : (
-                <div className="divide-y divide-slate-100">
-                  {jobAlerts.map((alert) => (
-                    <div
-                      key={alert.id}
-                      className="py-3.5 first:pt-0 last:pb-0 flex items-center justify-between gap-4"
-                    >
-                      <div className="space-y-0.5">
-                        <div className="flex items-center gap-2">
-                          <h4 className="text-xs sm:text-sm font-bold text-slate-900">
-                            {alert.keyword}
-                          </h4>
                           <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                              alert.active
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                : 'bg-slate-100 text-slate-500'
+                            className={`text-xs font-semibold px-2.5 py-0.5 rounded-md ${
+                              STATUS_PILL_STYLES[app.status]
                             }`}
                           >
-                            {alert.active ? '● Active Daily Digest' : 'Paused'}
+                            {app.status}
                           </span>
                         </div>
-                        <p className="text-xs text-slate-500">
-                          {alert.location} • {alert.experienceLevel} • Frequency: <strong>{alert.frequency}</strong>
-                        </p>
                       </div>
+                    );
+                  })
+                )}
 
+                {/* Saved Opportunities Quick-Apply Tray */}
+                {(savedJobs.length > 0 || savedGigs.length > 0) && (
+                  <div className="bg-white rounded-xl border border-slate-200/80 shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-4 space-y-3">
+                    <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <button
-                          onClick={() => toggleJobAlert(alert.id)}
-                          className="px-3 py-1 text-xs font-semibold rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors"
-                        >
-                          {alert.active ? 'Pause' : 'Resume'}
-                        </button>
-                        <button
-                          onClick={() => deleteJobAlert(alert.id)}
-                          className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors"
-                          title="Delete alert"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <Bookmark className="w-4 h-4 text-[#f97316]" />
+                        <h3 className="text-xs font-bold text-zinc-900">
+                          Saved for Quick Action ({savedJobs.length + savedGigs.length})
+                        </h3>
                       </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* ============================================================== */}
-        {/* READING 2: RECRUITER / EMPLOYER ATS READING                   */}
-        {/* ============================================================== */}
-        {dashboardMode === 'recruiter' && (
-          <div className="space-y-8">
-            {/* Recruiter Executive KPI Grid */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-2 hover:border-slate-300 transition-colors">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    Active Openings
-                  </span>
-                  <div className="w-8 h-8 rounded-xl bg-blue-50 text-[#0a66c2] flex items-center justify-center font-bold">
-                    <Briefcase className="w-4 h-4" />
-                  </div>
-                </div>
-                <div>
-                  <p className="text-3xl font-black text-slate-900 tracking-tight">
-                    <AnimatedNumber value={jobs.length} />
-                  </p>
-                  <span className="text-xs text-emerald-600 font-semibold mt-1 block">
-                    ● Accepting applications
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-2 hover:border-slate-300 transition-colors">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    Total In Pipeline
-                  </span>
-                  <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center font-bold">
-                    <User className="w-4 h-4" />
-                  </div>
-                </div>
-                <div>
-                  <p className="text-3xl font-black text-indigo-900 tracking-tight">
-                    <AnimatedNumber value={applications.length + 32} />
-                  </p>
-                  <span className="text-xs text-slate-500 mt-1 block">
-                    92% qualified match rate
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-2 hover:border-slate-300 transition-colors">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    Interviews
-                  </span>
-                  <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
-                    <Calendar className="w-4 h-4" />
-                  </div>
-                </div>
-                <div>
-                  <p className="text-3xl font-black text-amber-600 tracking-tight">
-                    <AnimatedNumber value={4} />
-                  </p>
-                  <span className="text-xs text-slate-500 mt-1 block">
-                    Technical rounds this week
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-2 hover:border-slate-300 transition-colors">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    Hiring Budget
-                  </span>
-                  <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold">
-                    <DollarSign className="w-4 h-4" />
-                  </div>
-                </div>
-                <div>
-                  <p className="text-3xl font-black text-slate-900 tracking-tight">
-                    <AnimatedNumber value={18200} prefix="$" />
-                  </p>
-                  <span className="text-xs text-slate-500 mt-1 block">
-                    Escrow protected funds
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Ashby / Greenhouse-Grade Candidate CRM */}
-            <div className="bg-white rounded-3xl border border-slate-200/90 shadow-2xs overflow-hidden space-y-6 p-6 sm:p-8">
-              <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-4 border-b border-slate-100">
-                <div>
-                  <h3 className="text-lg font-black text-slate-900 tracking-tight">
-                    Candidate Pipeline CRM ({applications.length})
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Screen applicants, transition hiring stages, schedule interviews, and export ATS data
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={exportCandidatesCSV}
-                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 transition-colors shadow-2xs"
-                  >
-                    <Download className="w-3.5 h-3.5 text-[#0a66c2]" />
-                    <span>Export ATS CSV</span>
-                  </button>
-
-                  <button
-                    onClick={() => openPostModal('job')}
-                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-xs font-bold text-white transition-colors shadow-2xs"
-                  >
-                    <PlusCircle className="w-3.5 h-3.5" />
-                    <span>+ Post Job Opening</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Stage Filter Tabs & Search Bar */}
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-                <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto no-scrollbar">
-                  {[
-                    { label: 'All Candidates', value: 'all' },
-                    { label: 'Under Review', value: 'Under Review' },
-                    { label: 'Shortlisted', value: 'Shortlisted' },
-                    { label: 'Interview Scheduled', value: 'Interview Scheduled' },
-                    { label: 'Offer Extended', value: 'Offer Extended' },
-                  ].map((stage) => (
-                    <button
-                      key={stage.value}
-                      onClick={() => setCandidateFilterStage(stage.value)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                        candidateFilterStage === stage.value
-                          ? 'bg-[#0a66c2] text-white shadow-2xs font-bold'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                      }`}
-                    >
-                      {stage.label}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="relative w-full sm:w-64">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={candidateSearchQuery}
-                    onChange={(e) => setCandidateSearchQuery(e.target.value)}
-                    placeholder="Search candidate name or skill..."
-                    className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-[#0a66c2] focus:bg-white transition-colors"
-                  />
-                </div>
-              </div>
-
-              {/* Candidate Pipeline Rows */}
-              <div className="divide-y divide-slate-100">
-                {filteredCandidates.map((app) => (
-                  <div
-                    key={app.id}
-                    className="py-4 first:pt-0 last:pb-0 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 hover:bg-slate-50/50 p-2 rounded-xl transition-colors"
-                  >
-                    <div className="flex items-start gap-3.5">
-                      <div className="w-11 h-11 rounded-full bg-blue-100 text-[#0a66c2] flex items-center justify-center font-black text-sm shrink-0 shadow-2xs">
-                        {app.applicantName.charAt(0)}
-                      </div>
-                      <div className="space-y-0.5">
-                        <div className="flex items-center gap-2">
-                          <h4 className="text-sm font-bold text-slate-900">{app.applicantName}</h4>
-                          <span className="text-xs text-slate-400">({app.applicantEmail})</span>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            96% Match
-                          </span>
-                        </div>
-                        <p className="text-xs font-semibold text-[#0a66c2]">
-                          Applied For: {app.jobTitle}
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          {app.yearsExperience} yrs experience • Resume: <strong className="text-slate-700">{app.resumeFileName}</strong>
-                        </p>
-                        {app.coverLetter && (
-                          <p className="text-xs text-slate-600 italic line-clamp-1 pt-0.5">
-                            &quot;{app.coverLetter}&quot;
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Pipeline Quick Controls */}
-                    <div className="flex items-center gap-2 w-full lg:w-auto justify-between lg:justify-end">
-                      <select
-                        value={app.status}
-                        onChange={(e) =>
-                          updateApplicationStatus(app.id, e.target.value as JobApplication['status'])
-                        }
-                        className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white text-slate-800 font-semibold focus:outline-none shadow-2xs"
-                      >
-                        <option value="Under Review">Under Review</option>
-                        <option value="Shortlisted">Shortlisted</option>
-                        <option value="Interview Scheduled">Interview Scheduled</option>
-                        <option value="Offer Extended">Offer Extended</option>
-                        <option value="Declined">Declined</option>
-                      </select>
-
-                      <button
-                        onClick={() => setInterviewModalCandidate(app)}
-                        className="px-3.5 py-1.5 text-xs font-bold text-white bg-[#0a66c2] hover:bg-[#084e96] rounded-xl transition-colors flex items-center gap-1 shadow-2xs"
-                      >
-                        <Calendar className="w-3.5 h-3.5" />
-                        <span>Schedule Call</span>
-                      </button>
-
-                      <button
-                        onClick={() => openChatWith(app.applicantName, '')}
-                        className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 transition-colors"
-                        title="Chat with candidate"
-                      >
-                        <MessageSquare className="w-4 h-4" />
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          showToast(`Downloading ${app.resumeFileName} for ${app.applicantName}...`, 'info');
-                        }}
-                        className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 transition-colors"
-                        title="Download candidate resume (PDF)"
-                      >
-                        <FileText className="w-4 h-4 text-[#0a66c2]" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Managed Job Requisitions */}
-            <div className="space-y-4">
-              <div className="flex items-center justify-between pb-2 border-b border-slate-200">
-                <h3 className="text-base font-bold text-slate-900">
-                  Managed Job Requisitions ({jobs.length})
-                </h3>
-                <Link
-                  href="/jobs"
-                  className="text-xs font-bold text-[#0a66c2] hover:underline flex items-center gap-1"
-                >
-                  <span>View All Open Positions</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {jobs.slice(0, 3).map((j) => (
-                  <div key={j.id} className="p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-3">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-emerald-600">● Accepting Applicants</span>
-                      <span className="text-slate-400 font-semibold">{j.applicantsCount} candidates</span>
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-bold text-slate-900 leading-snug">{j.title}</h4>
-                      <p className="text-xs text-slate-500 mt-0.5">{j.company} • {j.location}</p>
-                    </div>
-                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-                      <span className="font-extrabold text-slate-900">
-                        ${(j.salaryMin/1000).toFixed(0)}k - ${(j.salaryMax/1000).toFixed(0)}k USD
-                      </span>
                       <Link
-                        href="/jobs"
-                        className="text-xs font-bold text-[#0a66c2] hover:underline flex items-center gap-1"
+                        href="/saved"
+                        className="text-xs font-semibold text-[#2563eb] hover:underline"
                       >
-                        <span>View</span>
-                        <ArrowRight className="w-3 h-3" />
+                        Manage saved
                       </Link>
                     </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
 
-        {/* ============================================================== */}
-        {/* READING 3: GIGS & DELIVERABLES READING                        */}
-        {/* ============================================================== */}
-        {dashboardMode === 'gigs' && (
-          <div className="space-y-8">
-            {/* Gigs Executive KPI Grid */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-2 hover:border-slate-300 transition-colors">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    Active Orders
-                  </span>
-                  <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold">
-                    <Layers className="w-4 h-4" />
-                  </div>
-                </div>
-                <div>
-                  <p className="text-3xl font-black text-slate-900 tracking-tight">
-                    <AnimatedNumber value={orders.length} />
-                  </p>
-                  <span className="text-xs text-slate-500 mt-1 block">
-                    100% on-time milestone delivery
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-2 hover:border-slate-300 transition-colors">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    Available Payout
-                  </span>
-                  <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
-                    <DollarSign className="w-4 h-4" />
-                  </div>
-                </div>
-                <div>
-                  <p className="text-3xl font-black text-slate-900 tracking-tight">
-                    <AnimatedNumber value={3450} prefix="$" decimals={2} />
-                  </p>
-                  <button
-                    onClick={() => setIsWithdrawOpen(true)}
-                    className="text-xs text-[#0a66c2] hover:underline font-bold block mt-1"
-                  >
-                    Withdraw funds →
-                  </button>
-                </div>
-              </div>
-
-              <div className="p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-2 hover:border-slate-300 transition-colors">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    In Escrow Hold
-                  </span>
-                  <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
-                    <Clock className="w-4 h-4" />
-                  </div>
-                </div>
-                <div>
-                  <p className="text-3xl font-black text-amber-600 tracking-tight">
-                    <AnimatedNumber value={1200} prefix="$" decimals={2} />
-                  </p>
-                  <span className="text-xs text-slate-500 mt-1 block">
-                    Released upon client approval
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-2 hover:border-slate-300 transition-colors">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    Published Gigs
-                  </span>
-                  <div className="w-8 h-8 rounded-xl bg-blue-50 text-[#0a66c2] flex items-center justify-center font-bold">
-                    <Sparkles className="w-4 h-4" />
-                  </div>
-                </div>
-                <div>
-                  <p className="text-3xl font-black text-slate-900 tracking-tight">
-                    <AnimatedNumber value={gigs.length} />
-                  </p>
-                  <span className="text-xs text-emerald-600 font-semibold mt-1 block">
-                    ● Active in marketplace
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Active Milestone Deliverables */}
-            <div className="bg-white rounded-3xl border border-slate-200/90 shadow-2xs p-6 sm:p-8 space-y-6">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <div>
-                  <h3 className="text-lg font-black text-slate-900 tracking-tight">
-                    Active Milestone Deliverables ({orders.length})
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Client deliverables, progress percentages, and automated escrow milestones
-                  </p>
-                </div>
-
-                <button
-                  onClick={() => openPostModal('gig')}
-                  className="px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 transition-colors shadow-2xs flex items-center gap-1.5"
-                >
-                  <PlusCircle className="w-3.5 h-3.5" />
-                  <span>+ List a New Gig</span>
-                </button>
-              </div>
-
-              <div className="space-y-4">
-                {orders.map((ord) => (
-                  <div key={ord.id} className="p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-4">
-                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                      <div>
-                        <div className="flex items-center gap-2 text-xs">
-                          <span className="font-bold text-[#0a66c2]">#{ord.id}</span>
-                          <span className="text-slate-300">•</span>
-                          <span className="text-slate-600 font-semibold capitalize">{ord.packageTier} Package</span>
-                          <span className="text-slate-300">•</span>
-                          <span className="font-extrabold text-slate-900">${ord.price} USD</span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {savedJobs.slice(0, 2).map((job) => (
+                        <div
+                          key={job.id}
+                          onClick={() => setSelectedJob(job)}
+                          className="p-3 rounded-lg bg-[#f8fafc] border border-slate-200/70 hover:border-slate-300 cursor-pointer flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-zinc-900 truncate">{job.title}</p>
+                            <p className="text-[11px] text-zinc-500 truncate">{job.company}</p>
+                          </div>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openApplyModal(job);
+                            }}
+                            className="px-2.5 py-1 rounded-md bg-[#2563eb] text-white text-[11px] font-semibold shrink-0"
+                          >
+                            Apply
+                          </button>
                         </div>
-                        <h4 className="text-sm font-bold text-slate-900 mt-1 leading-snug">{ord.gigTitle}</h4>
-                        <p className="text-xs text-slate-500 mt-0.5">
-                          Client: <strong className="text-slate-700">{ord.sellerName}</strong> • Delivery Due: {ord.dueDate}
-                        </p>
+                      ))}
+                      {savedGigs.slice(0, 2).map((gig) => (
+                        <div
+                          key={gig.id}
+                          onClick={() => setSelectedGig(gig)}
+                          className="p-3 rounded-lg bg-[#f8fafc] border border-slate-200/70 hover:border-slate-300 cursor-pointer flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-zinc-900 truncate">{gig.title}</p>
+                            <p className="text-[11px] text-zinc-500 tabular-nums">
+                              From ${gig.startingPrice}
+                            </p>
+                          </div>
+                          <span className="text-[11px] font-semibold text-[#f97316] shrink-0">
+                            Inspect
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ================= READING 2: RECRUITER ================= */}
+            {dashboardMode === 'recruiter' && (
+              <div className="space-y-3.5">
+                {filteredCandidates.length === 0 ? (
+                  <div className="bg-white rounded-xl border border-slate-200/80 p-10 text-center space-y-3">
+                    <p className="text-sm font-semibold text-zinc-800">
+                      No candidates match your filter
+                    </p>
+                    <button
+                      onClick={resetActiveFilters}
+                      className="px-3.5 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-zinc-700 hover:bg-slate-50"
+                    >
+                      Reset filters
+                    </button>
+                  </div>
+                ) : (
+                  filteredCandidates.map((app) => (
+                    <div
+                      key={app.id}
+                      className="bg-white rounded-xl border border-slate-200/80 shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-5 space-y-3 transition-shadow hover:shadow-md"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-3 min-w-0">
+                          <div className="w-10 h-10 rounded-lg bg-blue-50 text-[#2563eb] flex items-center justify-center font-bold text-xs shrink-0">
+                            {app.applicantName
+                              .split(' ')
+                              .map((n) => n[0])
+                              .join('')
+                              .slice(0, 2)}
+                          </div>
+                          <div className="min-w-0 space-y-0.5">
+                            <h3 className="text-sm font-bold text-zinc-900 truncate">
+                              {app.applicantName}
+                            </h3>
+                            <p className="text-xs text-zinc-400 truncate">
+                              <span className="text-zinc-600 font-medium">{app.jobTitle}</span> ·{' '}
+                              {app.applicantEmail}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            onClick={() => openChatWith(app.applicantName, '')}
+                            className="p-1.5 rounded-lg text-zinc-400 hover:text-[#2563eb] hover:bg-slate-50 transition-colors"
+                            title="Message candidate"
+                          >
+                            <MessageSquare className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => showToast(`Downloading ${app.resumeFileName}...`, 'info')}
+                            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 hover:bg-slate-50 transition-colors"
+                            title={`Download ${app.resumeFileName}`}
+                          >
+                            <FileText className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
 
-                      <div className="flex items-center gap-2">
-                        <select
-                          value={ord.status}
-                          onChange={(e) => updateOrderStatus(ord.id, e.target.value as GigOrder['status'])}
-                          className="px-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-white text-slate-800 font-semibold focus:outline-none shadow-2xs"
+                      <p className="text-xs text-zinc-500 leading-relaxed line-clamp-2">
+                        {app.coverLetter ||
+                          `Applied on ${app.appliedDate} with ${app.yearsExperience} years of experience.`}
+                      </p>
+
+                      <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            onClick={() => updateApplicationStatus(app.id, 'Shortlisted')}
+                            className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors inline-flex items-center gap-1 ${
+                              app.status === 'Shortlisted'
+                                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                : 'bg-white border-slate-200 text-zinc-600 hover:border-emerald-300 hover:text-emerald-700'
+                            }`}
+                          >
+                            <Check className="w-3 h-3" />
+                            <span>Shortlist</span>
+                          </button>
+
+                          <select
+                            value={app.status}
+                            onChange={(e) =>
+                              updateApplicationStatus(
+                                app.id,
+                                e.target.value as JobApplication['status']
+                              )
+                            }
+                            className="px-2.5 py-1 text-[11px] border border-slate-200 rounded-md bg-white text-zinc-800 font-semibold focus:outline-none"
+                          >
+                            <option value="Under Review">Under Review</option>
+                            <option value="Shortlisted">Shortlisted</option>
+                            <option value="Interview Scheduled">Interview Scheduled</option>
+                            <option value="Offer Extended">Offer Extended</option>
+                            <option value="Declined">Declined</option>
+                          </select>
+                        </div>
+
+                        <button
+                          onClick={() => setInterviewModalCandidate(app)}
+                          className="px-3 py-1.5 rounded-lg bg-[#2563eb] text-white text-xs font-semibold hover:bg-[#1d4ed8] transition-colors inline-flex items-center gap-1"
                         >
-                          <option value="In Progress">In Progress</option>
-                          <option value="Reviewing Delivery">Reviewing Delivery</option>
-                          <option value="Completed">Completed</option>
-                        </select>
+                          <Calendar className="w-3 h-3" />
+                          <span>Schedule</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {/* ================= READING 3: GIGS ================= */}
+            {dashboardMode === 'gigs' && (
+              <div className="space-y-3.5">
+                {filteredOrders.length === 0 ? (
+                  <div className="bg-white rounded-xl border border-slate-200/80 p-10 text-center space-y-3">
+                    <p className="text-sm font-semibold text-zinc-800">
+                      No gig orders match your filter
+                    </p>
+                    <button
+                      onClick={resetActiveFilters}
+                      className="px-3.5 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-zinc-700 hover:bg-slate-50"
+                    >
+                      Reset filters
+                    </button>
+                  </div>
+                ) : (
+                  filteredOrders.map((ord) => (
+                    <div
+                      key={ord.id}
+                      className="bg-white rounded-xl border border-slate-200/80 shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-5 space-y-3 transition-shadow hover:shadow-md"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-3 min-w-0">
+                          <div className="w-10 h-10 rounded-lg bg-orange-50 text-[#f97316] flex items-center justify-center font-bold text-xs shrink-0">
+                            <Layers className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0 space-y-0.5">
+                            <h3 className="text-sm font-bold text-zinc-900 truncate">
+                              {ord.gigTitle}
+                            </h3>
+                            <p className="text-xs text-zinc-400">
+                              <span className="text-zinc-600 font-medium">{ord.sellerName}</span> ·
+                              Due {ord.dueDate}
+                            </p>
+                          </div>
+                        </div>
+
                         <button
                           onClick={() => openChatWith(ord.sellerName, '')}
-                          className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors"
+                          className="p-1.5 rounded-lg text-zinc-400 hover:text-[#2563eb] hover:bg-slate-50 transition-colors shrink-0"
                           title="Message client"
                         >
                           <MessageSquare className="w-4 h-4" />
                         </button>
                       </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px] text-zinc-500">
+                          <span>Milestone delivery</span>
+                          <span className="font-semibold text-zinc-800 tabular-nums">
+                            {ord.progressPercentage}%
+                          </span>
+                        </div>
+                        <div className="w-full h-1.5 rounded-sm bg-slate-100 overflow-hidden">
+                          <div
+                            className="h-full bg-[#2563eb] transition-all duration-300"
+                            style={{ width: `${ord.progressPercentage}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-zinc-600 font-mono">
+                            #{ord.id}
+                          </span>
+                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-zinc-600 capitalize">
+                            {ord.packageTier}
+                          </span>
+                          <select
+                            value={ord.status}
+                            onChange={(e) =>
+                              updateOrderStatus(ord.id, e.target.value as GigOrder['status'])
+                            }
+                            className="px-2 py-0.5 text-[11px] border border-slate-200 rounded-md bg-white text-zinc-800 font-semibold focus:outline-none"
+                          >
+                            <option value="In Progress">In Progress</option>
+                            <option value="Reviewing Delivery">Reviewing Delivery</option>
+                            <option value="Revision Requested">Revision Requested</option>
+                            <option value="Completed">Completed</option>
+                          </select>
+                        </div>
+
+                        <div className="flex items-center gap-2 ml-auto">
+                          {ord.status !== 'Completed' && (
+                            <button
+                              onClick={() => updateOrderStatus(ord.id, 'Completed')}
+                              className="px-2.5 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-semibold transition-colors"
+                            >
+                              Mark complete
+                            </button>
+                          )}
+                          <div className="text-right tabular-nums">
+                            <span className="text-sm font-bold text-zinc-900">${ord.price}</span>
+                            <span className="text-[11px] text-zinc-400 ml-1">/escrow</span>
+                          </div>
+                        </div>
+                      </div>
                     </div>
+                  ))
+                )}
 
-                    <div className="space-y-1.5">
-                      <div className="flex justify-between text-xs text-slate-500 font-medium">
-                        <span>Milestone Deliverable Progress</span>
-                        <span className="font-bold text-slate-900">{ord.progressPercentage}%</span>
-                      </div>
-                      <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
-                        <div className="h-full bg-purple-600 rounded-full transition-all duration-300" style={{ width: `${ord.progressPercentage}%` }} />
-                      </div>
-                    </div>
+                {/* Published Services Strip */}
+                <div className="bg-white rounded-xl border border-slate-200/80 shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-bold text-zinc-900">Your Listed Gigs</h3>
+                    <button
+                      onClick={() => openPostModal('gig')}
+                      className="text-xs font-semibold text-[#2563eb] hover:underline"
+                    >
+                      List new gig
+                    </button>
                   </div>
-                ))}
-              </div>
-            </div>
 
-            {/* Published Services Management */}
-            <div className="space-y-4">
-              <div className="flex items-center justify-between pb-2 border-b border-slate-200">
-                <h3 className="text-base font-bold text-slate-900">
-                  Your Published Freelance Gigs
-                </h3>
-                <Link
-                  href="/gigs"
-                  className="text-xs font-bold text-purple-700 hover:underline flex items-center gap-1"
-                >
-                  <span>Browse Public Services Catalog</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {gigs.slice(0, 2).map((gig) => (
-                  <div key={gig.id} className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs flex gap-3.5 hover:border-slate-300 transition-all">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={gig.thumbnail} alt={gig.title} className="w-20 h-20 rounded-xl object-cover shrink-0 border border-slate-100" />
-                    <div className="min-w-0 space-y-1.5 flex-1">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                          ● Published
-                        </span>
-                        <span className="text-xs font-extrabold text-slate-900">From ${gig.startingPrice}</span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {gigs.slice(0, 4).map((gig) => (
+                      <div
+                        key={gig.id}
+                        onClick={() => setSelectedGig(gig)}
+                        className="p-2.5 rounded-lg border border-slate-200/70 bg-[#f8fafc] hover:border-slate-300 cursor-pointer flex items-center gap-3 transition-colors"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={gig.thumbnail}
+                          alt={gig.title}
+                          className="w-11 h-11 rounded-md object-cover shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <h4 className="text-xs font-semibold text-zinc-900 truncate">
+                            {gig.title}
+                          </h4>
+                          <p className="text-[11px] text-zinc-500 tabular-nums mt-0.5">
+                            From ${gig.startingPrice} · {gig.ordersInQueue || 1} in queue
+                          </p>
+                        </div>
                       </div>
-                      <h4 className="text-xs font-bold text-slate-900 line-clamp-2 leading-snug">{gig.title}</h4>
-                      <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
-                        <span>{gig.deliveryDays}d delivery</span>
-                        <span>{gig.ordersInQueue || 1} in queue</span>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-
-                {/* Create New Gig Action Card */}
-                <div
-                  onClick={() => openPostModal('gig')}
-                  className="p-6 rounded-2xl border-2 border-dashed border-slate-200 hover:border-purple-400 bg-slate-50/50 hover:bg-purple-50/20 cursor-pointer transition-all flex flex-col items-center justify-center text-center space-y-2 group"
-                >
-                  <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center group-hover:scale-105 transition-transform">
-                    <PlusCircle className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-slate-900 group-hover:text-purple-700">Create Another Gig</h4>
-                    <p className="text-[11px] text-slate-500">Offer 3-tier packages with escrow protection</p>
+                    ))}
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
-        )}
+            )}
+          </main>
+
+          {/* ============================================================== */}
+          {/* RIGHT RAIL: Filter + Contextual Action Controls                */}
+          {/* ============================================================== */}
+          {showFilterPanel && (
+            <aside className="lg:col-span-3">
+              <div className="bg-white rounded-xl border border-slate-200/80 shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-5 space-y-5">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-zinc-900">Filter</h2>
+                  <button
+                    onClick={resetActiveFilters}
+                    className="p-1 rounded-md text-zinc-400 hover:text-zinc-800 hover:bg-slate-50 transition-colors"
+                    title="Clear filters"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {dashboardMode === 'applier' && (
+                  <>
+                    <div className="space-y-2">
+                      <span className="text-xs font-semibold text-zinc-800 block">
+                        Application Status
+                      </span>
+                      <div className="p-3 rounded-lg bg-[#f8fafc] border border-slate-100 space-y-2">
+                        {(
+                          [
+                            'Under Review',
+                            'Shortlisted',
+                            'Interview Scheduled',
+                            'Offer Extended',
+                          ] as const
+                        ).map((status) => (
+                          <label
+                            key={status}
+                            className="flex items-center gap-2.5 text-xs text-zinc-700 cursor-pointer"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={selectedAppStatuses.includes(status)}
+                              onChange={() =>
+                                toggleInList(selectedAppStatuses, status, setSelectedAppStatuses)
+                              }
+                              className="w-3.5 h-3.5 rounded border-slate-300 accent-[#2563eb]"
+                            />
+                            <span>{status}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2 pt-2 border-t border-slate-100">
+                      <span className="text-xs font-semibold text-zinc-800 block">
+                        Next Interview
+                      </span>
+                      {scheduledInterviews.length > 0 ? (
+                        <div className="p-3 rounded-lg bg-[#f8fafc] border border-slate-100 space-y-2.5">
+                          <div>
+                            <p className="text-xs font-bold text-zinc-900">
+                              {scheduledInterviews[0].company}
+                            </p>
+                            <p className="text-[11px] text-zinc-500 mt-0.5">
+                              {scheduledInterviews[0].jobTitle}
+                            </p>
+                          </div>
+                          <button
+                            onClick={() => showToast('Opening video interview link...', 'info')}
+                            className="w-full py-2 rounded-lg bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                          >
+                            <Video className="w-3.5 h-3.5" />
+                            <span>Join call</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-zinc-400">No interviews scheduled yet.</p>
+                      )}
+                    </div>
+
+                    <div className="space-y-2 pt-2 border-t border-slate-100">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-zinc-800">Job Alerts</span>
+                        <button
+                          onClick={() => setIsJobAlertModalOpen(true)}
+                          className="text-[11px] font-semibold text-[#2563eb] hover:underline"
+                        >
+                          New alert
+                        </button>
+                      </div>
+                      <div className="space-y-2">
+                        {jobAlerts.slice(0, 3).map((alert) => (
+                          <div
+                            key={alert.id}
+                            className="p-2.5 rounded-lg bg-[#f8fafc] border border-slate-100 flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-xs font-medium text-zinc-800 truncate">
+                                {alert.keyword}
+                              </p>
+                              <p className="text-[10px] text-zinc-400">{alert.frequency}</p>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                onClick={() => toggleJobAlert(alert.id)}
+                                className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-white border border-slate-200 text-zinc-600"
+                              >
+                                {alert.active ? 'On' : 'Off'}
+                              </button>
+                              <button
+                                onClick={() => deleteJobAlert(alert.id)}
+                                className="p-1 text-zinc-400 hover:text-rose-600"
+                                title="Delete alert"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {dashboardMode === 'recruiter' && (
+                  <>
+                    <div className="space-y-2">
+                      <span className="text-xs font-semibold text-zinc-800 block">
+                        Pipeline Stage
+                      </span>
+                      <div className="p-3 rounded-lg bg-[#f8fafc] border border-slate-100 space-y-2">
+                        {(
+                          [
+                            'Under Review',
+                            'Shortlisted',
+                            'Interview Scheduled',
+                            'Offer Extended',
+                            'Declined',
+                          ] as const
+                        ).map((stage) => (
+                          <label
+                            key={stage}
+                            className="flex items-center gap-2.5 text-xs text-zinc-700 cursor-pointer"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={selectedCandidateStages.includes(stage)}
+                              onChange={() =>
+                                toggleInList(
+                                  selectedCandidateStages,
+                                  stage,
+                                  setSelectedCandidateStages
+                                )
+                              }
+                              className="w-3.5 h-3.5 rounded border-slate-300 accent-[#2563eb]"
+                            />
+                            <span>{stage}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2 pt-2 border-t border-slate-100">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-zinc-800">
+                          Open Requisitions
+                        </span>
+                        <Link
+                          href="/jobs"
+                          className="text-[11px] font-semibold text-[#2563eb] hover:underline inline-flex items-center gap-0.5"
+                        >
+                          <span>All</span>
+                          <ArrowUpRight className="w-3 h-3" />
+                        </Link>
+                      </div>
+                      <div className="space-y-2">
+                        {jobs.slice(0, 3).map((j) => (
+                          <div
+                            key={j.id}
+                            onClick={() => setSelectedJob(j)}
+                            className="p-2.5 rounded-lg bg-[#f8fafc] border border-slate-100 hover:border-slate-200 cursor-pointer space-y-1 transition-colors"
+                          >
+                            <p className="text-xs font-semibold text-zinc-900 truncate">
+                              {j.title}
+                            </p>
+                            <div className="flex items-center justify-between text-[11px] text-zinc-500 tabular-nums">
+                              <span>{j.applicantsCount} applicants</span>
+                              <span>
+                                ${(j.salaryMin / 1000).toFixed(0)}k–${(j.salaryMax / 1000).toFixed(0)}k
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {dashboardMode === 'gigs' && (
+                  <>
+                    <div className="space-y-2">
+                      <span className="text-xs font-semibold text-zinc-800 block">
+                        Order Status
+                      </span>
+                      <div className="p-3 rounded-lg bg-[#f8fafc] border border-slate-100 space-y-2">
+                        {(
+                          [
+                            'In Progress',
+                            'Reviewing Delivery',
+                            'Revision Requested',
+                            'Completed',
+                          ] as const
+                        ).map((status) => (
+                          <label
+                            key={status}
+                            className="flex items-center gap-2.5 text-xs text-zinc-700 cursor-pointer"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={selectedOrderStatuses.includes(status)}
+                              onChange={() =>
+                                toggleInList(
+                                  selectedOrderStatuses,
+                                  status,
+                                  setSelectedOrderStatuses
+                                )
+                              }
+                              className="w-3.5 h-3.5 rounded border-slate-300 accent-[#2563eb]"
+                            />
+                            <span>{status}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2 pt-2 border-t border-slate-100">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-zinc-800">Minimum Value</span>
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 text-zinc-800 font-semibold tabular-nums text-[11px]">
+                          ${minOrderPrice}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={2000}
+                        step={100}
+                        value={minOrderPrice}
+                        onChange={(e) => setMinOrderPrice(Number(e.target.value))}
+                        className="w-full accent-[#2563eb] cursor-pointer"
+                      />
+                    </div>
+
+                    <div className="space-y-2 pt-2 border-t border-slate-100">
+                      <span className="text-xs font-semibold text-zinc-800 block">
+                        Order Breakdown
+                      </span>
+                      <EChart option={gigsDonutOption} height={130} />
+                    </div>
+
+                    <div className="space-y-2.5 pt-2 border-t border-slate-100">
+                      <span className="text-xs font-semibold text-zinc-800 block">
+                        Payouts &amp; Escrow
+                      </span>
+                      <div className="p-3 rounded-lg bg-[#f8fafc] border border-slate-100 space-y-1.5 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-500">Available</span>
+                          <span className="font-bold text-zinc-900 tabular-nums">$3,450.00</span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-500">In escrow</span>
+                          <span className="font-semibold text-zinc-700 tabular-nums">
+                            ${escrowTotal.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => setIsWithdrawOpen(true)}
+                        className="w-full py-2 rounded-lg bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <DollarSign className="w-3.5 h-3.5" />
+                        <span>Withdraw funds</span>
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </aside>
+          )}
+        </div>
       </div>
 
       {/* SCHEDULE INTERVIEW MODAL */}
       {interviewModalCandidate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 p-6 space-y-4 shadow-xl">
-            <h3 className="text-base font-bold text-slate-900">Schedule Technical Interview</h3>
-            <p className="text-xs text-slate-500">
-              Candidate: <strong className="text-slate-800">{interviewModalCandidate.applicantName}</strong> for {interviewModalCandidate.jobTitle}.
-            </p>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/40 backdrop-blur-[1px]">
+          <div className="w-full max-w-md bg-white rounded-xl border border-slate-200 p-6 space-y-4 shadow-xl">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Interview Date & Time
+              <h3 className="text-sm font-bold text-zinc-900">Schedule interview</h3>
+              <p className="text-xs text-zinc-500 mt-1">
+                {interviewModalCandidate.applicantName} · {interviewModalCandidate.jobTitle}
+              </p>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+                Date and time
               </label>
               <input
                 type="datetime-local"
                 value={interviewDate}
                 onChange={(e) => setInterviewDate(e.target.value)}
-                className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:border-[#0a66c2]"
+                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg text-zinc-900 focus:outline-none focus:border-[#2563eb]"
               />
             </div>
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 onClick={() => setInterviewModalCandidate(null)}
-                className="px-3.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg"
+                className="px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-slate-100 rounded-lg"
               >
                 Cancel
               </button>
               <button
                 onClick={handleScheduleInterview}
-                className="px-4 py-1.5 text-xs font-bold text-white bg-[#0a66c2] hover:bg-[#084e96] rounded-xl shadow-2xs"
+                className="px-4 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg"
               >
-                Send Invite
+                Send invite
               </button>
             </div>
           </div>
@@ -1293,18 +1706,20 @@ export default function DashboardPage() {
 
       {/* WITHDRAW MODAL */}
       {isWithdrawOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/40 backdrop-blur-[1px]">
           <form
             onSubmit={handleWithdraw}
-            className="w-full max-w-md bg-white rounded-2xl border border-slate-200 p-6 space-y-4 shadow-xl"
+            className="w-full max-w-md bg-white rounded-xl border border-slate-200 p-6 space-y-4 shadow-xl"
           >
-            <h3 className="text-base font-bold text-slate-900">Withdraw Funds</h3>
-            <p className="text-xs text-slate-500">
-              Direct transfer to your linked checking account (ending in 8904).
-            </p>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Amount ($ USD)
+              <h3 className="text-sm font-bold text-zinc-900">Withdraw funds</h3>
+              <p className="text-xs text-zinc-500 mt-1">
+                ACH transfer to checking account ending in 8904.
+              </p>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+                Amount (USD)
               </label>
               <input
                 type="number"
@@ -1312,25 +1727,25 @@ export default function DashboardPage() {
                 max="3450"
                 value={withdrawAmount}
                 onChange={(e) => setWithdrawAmount(e.target.value)}
-                className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:border-[#0a66c2]"
+                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg text-zinc-900 tabular-nums focus:outline-none focus:border-[#2563eb]"
               />
-              <span className="text-[11px] text-slate-400 mt-1 block">
-                Available balance: $3,450.00
+              <span className="text-[11px] text-zinc-500 mt-1 block tabular-nums">
+                Available: $3,450.00
               </span>
             </div>
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setIsWithdrawOpen(false)}
-                className="px-3.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg"
+                className="px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-slate-100 rounded-lg"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-4 py-1.5 text-xs font-bold text-white bg-[#0a66c2] hover:bg-[#084e96] rounded-xl shadow-2xs"
+                className="px-4 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#1d4ed8] rounded-lg"
               >
-                Confirm Transfer
+                Confirm transfer
               </button>
             </div>
           </form>
